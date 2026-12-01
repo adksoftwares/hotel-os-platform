@@ -22,6 +22,11 @@ export class AuthService {
     if (!user || !user.isActive || !user.passwordHash) throw new UnauthorizedException('Invalid credentials');
     const matches = await bcrypt.compare(pass, user.passwordHash).catch(() => false);
     if (!matches) throw new UnauthorizedException('Invalid credentials');
+    if (user.role !== 'SUPER_ADMIN' && !user.propertyId) throw new UnauthorizedException('Account is not assigned to an active hotel property');
+    if (user.propertyId) {
+      const property = await this.prisma.property.findUnique({ where: { id: user.propertyId }, select: { isActive: true } });
+      if (!property?.isActive) throw new UnauthorizedException('Hotel property is inactive');
+    }
     const username = user.username || user.email.split('@')[0];
     return {
       access_token: await this.jwtService.signAsync({
