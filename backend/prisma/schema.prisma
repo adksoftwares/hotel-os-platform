@@ -757,3 +757,196 @@ model MaintenanceIssue {
   property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
   room     Room     @relation(fields: [roomId], references: [id])
 }
+
+
+model GuestFeedback {
+  id          String   @id @default(uuid())
+  propertyId  String
+  guestId     String?
+  stayId      String?
+  reservationId String?
+  rating      Int
+  category    String   @default("GENERAL")
+  title       String?
+  comment     String?
+  status      String   @default("NEW")
+  source      String   @default("IN_HOUSE")
+  isPublic    Boolean  @default(false)
+  response    String?
+  respondedBy String?
+  respondedAt DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  property    Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  guest       Guest?   @relation(fields: [guestId], references: [id], onDelete: SetNull)
+  @@index([propertyId, createdAt])
+  @@index([propertyId, status])
+}
+
+model CashierShift {
+  id              String   @id @default(uuid())
+  propertyId      String
+  cashierId       String
+  shiftNumber     String
+  status          String   @default("OPEN")
+  openingFloat    Decimal  @db.Decimal(12, 2)
+  expectedCash    Decimal  @default(0) @db.Decimal(12, 2)
+  countedCash     Decimal? @db.Decimal(12, 2)
+  cashVariance    Decimal? @db.Decimal(12, 2)
+  notes           String?
+  openedAt        DateTime @default(now())
+  closedAt        DateTime?
+  closedBy        String?
+  property        Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  transactions    CashierTransaction[]
+  @@unique([propertyId, shiftNumber])
+  @@index([propertyId, cashierId, status])
+}
+
+model CashierTransaction {
+  id             String   @id @default(uuid())
+  shiftId        String
+  propertyId     String
+  paymentId      String?
+  type           String
+  method         String
+  amount         Decimal  @db.Decimal(12, 2)
+  reference      String?
+  notes          String?
+  createdBy      String
+  createdAt      DateTime @default(now())
+  shift          CashierShift @relation(fields: [shiftId], references: [id], onDelete: Cascade)
+  @@index([propertyId, createdAt])
+}
+
+model SubscriptionPlan {
+  id             String   @id @default(uuid())
+  code           String   @unique
+  name           String
+  description    String?
+  monthlyPrice   Decimal  @db.Decimal(12, 2)
+  annualPrice    Decimal  @db.Decimal(12, 2)
+  currency       String   @default("USD")
+  includedUsers  Int      @default(5)
+  includedRooms  Int      @default(25)
+  features       Json?
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  subscriptions  PropertySubscription[]
+}
+
+model PropertySubscription {
+  id                 String   @id @default(uuid())
+  propertyId         String
+  planId             String
+  status             String   @default("TRIAL")
+  billingCycle       String   @default("MONTHLY")
+  startedAt          DateTime @default(now())
+  currentPeriodStart DateTime
+  currentPeriodEnd   DateTime
+  trialEndsAt        DateTime?
+  cancelledAt        DateTime?
+  externalCustomerId String?
+  externalSubscriptionId String?
+  plan               SubscriptionPlan @relation(fields: [planId], references: [id])
+  invoices           PlatformInvoice[]
+  @@index([propertyId, status])
+}
+
+model PlatformInvoice {
+  id             String   @id @default(uuid())
+  subscriptionId String
+  invoiceNumber  String   @unique
+  currency       String
+  subtotal       Decimal  @db.Decimal(12, 2)
+  tax            Decimal  @default(0) @db.Decimal(12, 2)
+  total          Decimal  @db.Decimal(12, 2)
+  status         String   @default("DRAFT")
+  dueAt          DateTime
+  paidAt         DateTime?
+  providerRef    String?
+  createdAt      DateTime @default(now())
+  subscription   PropertySubscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+}
+
+model PlatformUsageRecord {
+  id          String   @id @default(uuid())
+  propertyId  String
+  metric      String
+  quantity    Decimal  @db.Decimal(14, 2)
+  periodStart DateTime
+  periodEnd   DateTime
+  recordedAt  DateTime @default(now())
+  @@unique([propertyId, metric, periodStart, periodEnd])
+}
+
+model ProviderIntegration {
+  id             String   @id @default(uuid())
+  propertyId     String?
+  provider       String
+  category       String
+  status         String   @default("DISABLED")
+  config         Json?
+  secretRef      String?
+  lastVerifiedAt DateTime?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  @@unique([propertyId, provider, category])
+}
+
+model IntegrationEvent {
+  id             String   @id @default(uuid())
+  provider       String
+  category       String
+  externalId     String?
+  eventType      String
+  status         String   @default("RECEIVED")
+  payload        Json?
+  error           String?
+  receivedAt     DateTime @default(now())
+  processedAt    DateTime?
+  @@index([provider, externalId])
+  @@index([category, receivedAt])
+}
+
+model OtaReservationLink {
+  id              String   @id @default(uuid())
+  propertyId      String
+  provider        String
+  externalId      String
+  reservationId  String
+  externalStatus String?
+  lastSyncedAt   DateTime?
+  createdAt      DateTime @default(now())
+  @@unique([provider, externalId])
+  @@index([propertyId, reservationId])
+}
+
+model MessageDelivery {
+  id            String   @id @default(uuid())
+  propertyId    String
+  provider      String
+  channel       String
+  recipient     String
+  template      String
+  status        String   @default("QUEUED")
+  providerRef   String?
+  error         String?
+  sentAt        DateTime?
+  createdAt     DateTime @default(now())
+  @@index([propertyId, createdAt])
+}
+
+model KeycardCredential {
+  id             String   @id @default(uuid())
+  propertyId     String
+  stayId         String
+  provider       String
+  externalCardId String?
+  status         String   @default("ACTIVE")
+  validFrom      DateTime
+  validUntil     DateTime
+  revokedAt      DateTime?
+  createdAt      DateTime @default(now())
+  @@index([propertyId, stayId])
+}
