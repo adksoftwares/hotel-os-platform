@@ -139,6 +139,7 @@ export class AuthService {
     if (dto.email !== undefined) data.email = dto.email.trim().toLowerCase();
     if (dto.username !== undefined) data.username = dto.username.trim().toLowerCase();
     if (dto.role !== undefined) data.role = dto.role.toUpperCase();
+    if (dto.isActive === false && existing.id === currentUser?.id) throw new ForbiddenException('You cannot suspend your own account');
     if (dto.isActive !== undefined) data.isActive = dto.isActive;
     if (dto.password?.trim()) {
       if (dto.password.trim().length < 12) throw new BadRequestException('Password must contain at least 12 characters');
