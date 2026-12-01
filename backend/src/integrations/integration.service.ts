@@ -26,7 +26,13 @@ export class IntegrationService {
     const provider = String(body.provider || '').trim().toLowerCase();
     const baseUrl = String(body.baseUrl || '');
     if (!['PAYMENT','OTA','MESSAGING','KEYCARD'].includes(category) || !/^[a-z0-9_-]{2,40}$/.test(provider)) throw new BadRequestException('Invalid integration provider or category');
-    if (!baseUrl.startsWith('https://')) throw new BadRequestException('Provider endpoint must use HTTPS');
+    let parsedUrl: URL;
+    try { parsedUrl = new URL(baseUrl); } catch { throw new BadRequestException('Provider endpoint URL is invalid'); }
+    const host = parsedUrl.hostname.toLowerCase();
+    const privateIpv4 = /^(10\\.|127\\.|169\\.254\\.|192\\.168\\.|172\\.(1[6-9]|2[0-9]|3[0-1])\\.|0\\.)/.test(host);
+    if (parsedUrl.protocol !== 'https:' || parsedUrl.username || parsedUrl.password || privateIpv4 || host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host.endsWith('.internal') || host === '::1' || host.startsWith('fc') || host.startsWith('fe80')) {
+      throw new BadRequestException('Provider endpoint must be a public HTTPS URL without embedded credentials');
+    }
     const data = { propertyId, provider, category, status: body.enabled === false ? 'DISABLED' : 'PENDING_CREDENTIALS', config: { baseUrl, ...(body.accountId ? { accountId: String(body.accountId).slice(0,120) } : {}) }, secretRef: this.envKey(provider, 'TOKEN') };
     const current = await this.prisma.providerIntegration.findFirst({ where: { propertyId, provider, category } });
     return current ? this.prisma.providerIntegration.update({ where: { id: current.id }, data }) : this.prisma.providerIntegration.create({ data });
@@ -93,8 +99,11 @@ export class IntegrationService {
     const stay = await this.prisma.stay.findFirst({ where: { id: body.stayId, propertyId, status: 'ACTIVE' }, include: { room: true, reservation: true } });
     if (!stay) throw new NotFoundException('Active stay not found');
     const provider = String(body.provider || '').toLowerCase();
-    const result = await this.request(provider, 'KEYCARD', propertyId, '/v1/keycards/issue', { stayId: stay.id, roomNumber: stay.room.roomNumber, validFrom: body.validFrom || stay.actualCheckInAt, validUntil: body.validUntil || stay.reservation.expectedCheckOut });
-    return this.prisma.keycardCredential.create({ data: { propertyId, stayId: stay.id, provider, externalCardId: String(result.cardId || result.id || ''), validFrom: new Date(body.validFrom || stay.actualCheckInAt), validUntil: new Date(body.validUntil || stay.reservation.expectedCheckOut), status: 'ACTIVE' } });
+    const validFrom = new Date(body.validFrom || stay.actualCheckInAt);
+    const validUntil = new Date(body.validUntil || stay.reservation.expectedCheckOut);
+    if (Number.isNaN(validFrom.getTime()) || Number.isNaN(validUntil.getTime()) || validUntil <= validFrom) throw new BadRequestException('Keycard validity dates are invalid');
+    const result = await this.request(provider, 'KEYCARD', propertyId, '/v1/keycards/issue', { stayId: stay.id, roomNumber: stay.room.roomNumber, validFrom, validUntil });
+    return this.prisma.keycardCredential.create({ data: { propertyId, stayId: stay.id, provider, externalCardId: String(result.cardId || result.id || ''), validFrom, validUntil, status: 'ACTIVE' } });
   }
   async revokeKeycard(propertyId: string, id: string) {
     const card = await this.prisma.keycardCredential.findFirst({ where: { id, propertyId, status: 'ACTIVE' } });
@@ -108,7 +117,11 @@ export class IntegrationService {
     const expected = createHmac('sha256', secret).update(JSON.stringify(payload)).digest('hex');
     const a = Buffer.from(expected); const b = Buffer.from(signature.replace(/^sha256=/,''));
     if (a.length !== b.length || !timingSafeEqual(a,b)) throw new BadRequestException('Invalid OTA webhook signature');
-    const event = await this.prisma.integrationEvent.create({ data: { provider, category: 'OTA', externalId: String(payload.id || payload.reservationId || ''), eventType: String(payload.type || 'UNKNOWN'), payload, status: 'RECEIVED' } });
+    const externalId = String(payload.id || payload.reservationId || '');
+    if (!externalId) throw new BadRequestException('OTA event ID is required');
+    const duplicate = await this.prisma.integrationEvent.findFirst({ where: { provider, category: 'OTA', externalId } });
+    if (duplicate) return { accepted: true, duplicate: true, eventId: duplicate.id };
+    const event = await this.prisma.integrationEvent.create({ data: { provider, category: 'OTA', externalId, eventType: String(payload.type || 'UNKNOWN'), payload, status: 'RECEIVED' } });
     return { accepted: true, eventId: event.id, note: 'Event is durably recorded; mapping and channel-specific reservation synchronization require an enabled provider adapter.' };
   }
 }
