@@ -47,6 +47,8 @@ model Property {
   TaxConfig          TaxConfig[]
   users              User[]
   MaintenanceIssue   MaintenanceIssue[]
+  guestFeedback      GuestFeedback[]
+  cashierShifts      CashierShift[]
 }
 
 model User {
@@ -211,6 +213,7 @@ model Guest {
   property       Property      @relation(fields: [propertyId], references: [id], onDelete: Cascade)
   reservations   Reservation[]
   stays          Stay[]
+  feedback       GuestFeedback[]
 }
 
 model Reservation {
