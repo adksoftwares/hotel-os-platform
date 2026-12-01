@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Download, RefreshCw, AlertCircle, CalendarDays } from 'lucide-react';
 
 type Data = {
+  property?: { currency?: string; name?: string; timezone?: string } | null;
   rooms: { total:number; occupied:number; vacant:number; reserved:number; outOfService:number; occupancyRate:number };
   frontOffice: { arrivals:number; departures:number; activeStays:number; reservationsCreated:number };
   housekeeping: { dirty:number; ready:number };
@@ -12,7 +13,7 @@ type Data = {
   generatedAt:string;
 };
 const dateValue = (d:Date) => [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
-const lkr = (n:number) => new Intl.NumberFormat('en-LK',{style:'currency',currency:'LKR',maximumFractionDigits:2}).format(n);
+const formatMoney = (n:number, currency:string) => new Intl.NumberFormat(undefined,{style:'currency',currency: /^[A-Z]{3}$/.test(currency) ? currency : 'USD',maximumFractionDigits:2}).format(n);
 
 export function OperationalReport({ title, description }: { title:string; description:string }) {
   const today = useMemo(() => dateValue(new Date()), []);
@@ -71,10 +72,10 @@ export function OperationalReport({ title, description }: { title:string; descri
     {loading && <div className="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">Loading property data…</div>}
     {!loading && data && <>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {[['Occupancy',`${data.rooms.occupancyRate}%`,`${data.rooms.occupied} of ${data.rooms.total} rooms`],['Arrivals',data.frontOffice.arrivals,'Expected in selected period'],['Departures',data.frontOffice.departures,'Expected in selected period'],['Captured payments',lkr(data.finance.capturedPayments),`${data.finance.capturedPaymentCount} transactions`]].map(([label,value,note])=><article key={label} className="rounded-xl border border-slate-200 bg-white p-4"><p className="text-xs font-semibold uppercase text-slate-500">{label}</p><p className="mt-2 text-2xl font-bold tabular-nums text-slate-900">{value}</p><p className="mt-1 text-xs text-slate-500">{note}</p></article>)}
+        {[['Occupancy',`${data.rooms.occupancyRate}%`,`${data.rooms.occupied} of ${data.rooms.total} rooms`],['Arrivals',data.frontOffice.arrivals,'Expected in selected period'],['Departures',data.frontOffice.departures,'Expected in selected period'],['Captured payments',formatMoney(data.finance.capturedPayments,data.property?.currency || 'USD'),`${data.finance.capturedPaymentCount} transactions`]].map(([label,value,note])=><article key={label} className="rounded-xl border border-slate-200 bg-white p-4"><p className="text-xs font-semibold uppercase text-slate-500">{label}</p><p className="mt-2 text-2xl font-bold tabular-nums text-slate-900">{value}</p><p className="mt-1 text-xs text-slate-500">{note}</p></article>)}
       </div>
-      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white"><div className="border-b border-slate-100 p-4"><h2 className="font-semibold text-slate-900">Operational detail</h2><p className="text-xs text-slate-500">Live values scoped to the authenticated property.</p></div><div className="divide-y divide-slate-100 sm:grid sm:grid-cols-2 sm:divide-y-0">{metrics.map(([label,value])=><div key={label} className="flex justify-between gap-4 px-4 py-3 text-sm sm:border-b sm:border-slate-100"><span className="text-slate-600">{label}</span><strong className="tabular-nums text-slate-900">{value}</strong></div>)}</div></div>
-      <div className="grid gap-3 sm:grid-cols-3">{[['Folio gross',lkr(data.finance.folioGross)],['Folio paid',lkr(data.finance.folioPaid)],['Outstanding balance',lkr(data.finance.folioOutstanding)]].map(([label,value])=><article key={label} className="rounded-xl border border-slate-200 bg-white p-4"><p className="text-xs font-semibold text-slate-500">{label}</p><p className="mt-2 text-xl font-bold text-slate-900">{value}</p></article>)}</div>
+      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white"><div className="border-b border-slate-100 p-4"><h2 className="font-semibold text-slate-900">Operational detail</h2><p className="text-xs text-slate-500">Live values scoped to {data.property?.name || 'the authenticated property'}. Currency: {data.property?.currency || 'USD'}.</p></div><div className="divide-y divide-slate-100 sm:grid sm:grid-cols-2 sm:divide-y-0">{metrics.map(([label,value])=><div key={label} className="flex justify-between gap-4 px-4 py-3 text-sm sm:border-b sm:border-slate-100"><span className="text-slate-600">{label}</span><strong className="tabular-nums text-slate-900">{value}</strong></div>)}</div></div>
+      <div className="grid gap-3 sm:grid-cols-3">{[['Folio gross',formatMoney(data.finance.folioGross,data.property?.currency || 'USD')],['Folio paid',formatMoney(data.finance.folioPaid,data.property?.currency || 'USD')],['Outstanding balance',formatMoney(data.finance.folioOutstanding,data.property?.currency || 'USD')]].map(([label,value])=><article key={label} className="rounded-xl border border-slate-200 bg-white p-4"><p className="text-xs font-semibold text-slate-500">{label}</p><p className="mt-2 text-xl font-bold text-slate-900">{value}</p></article>)}</div>
       <p className="text-right text-xs text-slate-400">Generated {new Date(data.generatedAt).toLocaleString()}</p>
     </>}
   </section>;
