@@ -81,28 +81,33 @@ export class SuperAdminService {
     if (!Number.isInteger(durationHours) || durationHours < 1 || durationHours > 4) {
       throw new BadRequestException('Support sessions must expire within 1–4 hours');
     }
-    const property = await this.prisma.property.findUnique({ where: { id: propertyId } });
-    if (!property) throw new NotFoundException('Property not found');
-    const expiresAt = new Date(Date.now() + durationHours * 60 * 60 * 1000);
-    const session = await this.prisma.supportSession.create({
-      data: {
-        sessionReference: `SUP-${crypto.randomBytes(6).toString('hex').toUpperCase()}`,
-        propertyId, initiatedById, reason: reason.trim(), expiresAt, status: 'ACTIVE', scope: 'READ_ONLY',
-      },
-      include: { property: true },
+    return this.prisma.$transaction(async tx => {
+      const property = await tx.property.findUnique({ where: { id: propertyId } });
+      if (!property || !property.isActive) throw new NotFoundException('Active property not found');
+      const expiresAt = new Date(Date.now() + durationHours * 60 * 60 * 1000);
+      const session = await tx.supportSession.create({
+        data: {
+          sessionReference: `SUP-${crypto.randomBytes(6).toString('hex').toUpperCase()}`,
+          propertyId, initiatedById, reason: reason.trim(), expiresAt, status: 'ACTIVE', scope: 'READ_ONLY',
+        },
+        include: { property: true },
+      });
+      await tx.auditLog.create({
+        data: {
+          propertyId, userId: initiatedById, action: 'CREATE_SUPPORT_SESSION',
+          entity: 'SupportSession', entityId: session.id,
+          after: { sessionReference: session.sessionReference, expiresAt, scope: 'READ_ONLY' },
+          reason: reason.trim(), timestamp: new Date(),
+        },
+      });
+      return session;
     });
-    await this.prisma.auditLog.create({
-      data: {
-        propertyId, userId: initiatedById, action: 'CREATE_SUPPORT_SESSION',
-        entity: 'SupportSession', entityId: session.id,
-        after: { sessionReference: session.sessionReference, expiresAt, scope: 'READ_ONLY' },
-        reason: reason.trim(), timestamp: new Date(),
-      },
-    });
-    return session;
   }
-
   async listSupportSessions() {
+    await this.prisma.supportSession.updateMany({
+      where: { status: 'ACTIVE', expiresAt: { lte: new Date() } },
+      data: { status: 'EXPIRED' },
+    });
     return this.prisma.supportSession.findMany({
       orderBy: { startedAt: 'desc' },
       take: 100,
@@ -112,22 +117,24 @@ export class SuperAdminService {
 
   async terminateSession(propertyId: string, sessionId: string, terminatedById: string, terminationReason: string) {
     if (!terminationReason?.trim()) throw new BadRequestException('A termination reason is required');
-    const updated = await this.prisma.supportSession.updateMany({
-      where: { id: sessionId, propertyId, status: 'ACTIVE', expiresAt: { gt: new Date() } },
-      data: {
-        status: 'TERMINATED', terminatedAt: new Date(),
-        terminatedById, terminationReason: terminationReason.trim(),
-      },
+    return this.prisma.$transaction(async tx => {
+      const updated = await tx.supportSession.updateMany({
+        where: { id: sessionId, propertyId, status: 'ACTIVE', expiresAt: { gt: new Date() } },
+        data: {
+          status: 'TERMINATED', terminatedAt: new Date(),
+          terminatedById, terminationReason: terminationReason.trim(),
+        },
+      });
+      if (updated.count !== 1) throw new ConflictException('Support session is no longer active');
+      const session = await tx.supportSession.findUnique({ where: { id: sessionId } });
+      await tx.auditLog.create({
+        data: {
+          propertyId, userId: terminatedById, action: 'TERMINATE_SUPPORT_SESSION',
+          entity: 'SupportSession', entityId: sessionId,
+          after: { status: 'TERMINATED' }, reason: terminationReason.trim(), timestamp: new Date(),
+        },
+      });
+      return session;
     });
-    if (updated.count !== 1) throw new ConflictException('Support session is no longer active');
-    const session = await this.prisma.supportSession.findUnique({ where: { id: sessionId } });
-    await this.prisma.auditLog.create({
-      data: {
-        propertyId, userId: terminatedById, action: 'TERMINATE_SUPPORT_SESSION',
-        entity: 'SupportSession', entityId: sessionId,
-        after: { status: 'TERMINATED' }, reason: terminationReason.trim(), timestamp: new Date(),
-      },
-    });
-    return session;
   }
 }
