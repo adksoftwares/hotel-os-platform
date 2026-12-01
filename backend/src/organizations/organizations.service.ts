@@ -1,4 +1,6 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import * as bcrypt from 'bcrypt';
 import { JwtService } from '@nestjs/jwt';
 import { createHash, randomBytes } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -8,7 +10,34 @@ const ASSIGNABLE_ROLES = new Set(['GROUP_ADMIN', 'GROUP_MANAGER', 'GROUP_VIEWER'
 
 @Injectable()
 export class OrganizationsService {
-  constructor(private readonly prisma: PrismaService, private readonly jwt: JwtService) {}
+  constructor(private readonly prisma: PrismaService, private readonly jwt: JwtService, private readonly config: ConfigService) {}
+
+  private escapeHtml(value: string) { return value.replace(/[&<>\"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', "'": '&#39;' })[char] || char); }
+
+  private async deliverInvitation(email: string, organizationName: string, role: string, invitationUrl: string) {
+    const apiKey = this.config.get<string>('RESEND_API_KEY');
+    const from = this.config.get<string>('RESEND_FROM_EMAIL');
+    if (!apiKey || !from) return { sent: false, reason: 'EMAIL_PROVIDER_NOT_CONFIGURED' };
+    const safeName = this.escapeHtml(organizationName);
+    const safeRole = this.escapeHtml(role.replaceAll('_', ' ').toLowerCase());
+    const safeUrl = this.escapeHtml(invitationUrl);
+    let response: Response;
+    try {
+      response = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          from, to: [email], subject: `You're invited to join ${organizationName} on Hotel OS`,
+          text: `You have been invited to join ${organizationName} on Hotel OS as ${role}. Accept your invitation: ${invitationUrl}. This link expires in 7 days. If you did not expect this invitation, you can ignore this email.`,
+          html: `<div style=\"font-family:Arial,sans-serif;max-width:560px;margin:32px auto;padding:28px;border:1px solid #e5e7eb;border-radius:12px;color:#111827\"><h1 style=\"font-size:22px\">You're invited to Hotel OS</h1><p>You have been invited to join <strong>${safeName}</strong> as <strong>${safeRole}</strong>.</p><p style=\"margin:28px 0\"><a href=\"${safeUrl}\" style=\"background:#111827;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none\">Accept invitation</a></p><p>This secure link expires in 7 days and can only be used once.</p><p style=\"color:#6b7280;font-size:12px\">If you did not expect this invitation, you can ignore this email.</p></div>`
+        }),
+      });
+    } catch {
+      throw new ServiceUnavailableException('Invitation email delivery is temporarily unavailable');
+    }
+    if (!response.ok) throw new ServiceUnavailableException('Invitation email provider rejected the message');
+    return { sent: true, provider: 'resend' };
+  }
 
   private hash(token: string) { return createHash('sha256').update(token).digest('hex'); }
 
@@ -114,12 +143,14 @@ export class OrganizationsService {
     const role = String(body.role || 'GROUP_MANAGER').toUpperCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new BadRequestException('A valid email address is required');
     if (!ASSIGNABLE_ROLES.has(role)) throw new BadRequestException('Invitation role must be GROUP_ADMIN, GROUP_MANAGER or GROUP_VIEWER');
-    const existing = await this.prisma.user.findUnique({ where: { email }, select: { id: true, isActive: true, propertyId: true } });
-    if (!existing?.isActive || !existing.propertyId) throw new NotFoundException('The invited person must have an active Hotel OS account assigned to a hotel property before accepting a group invitation');
-    const prior = await this.prisma.organizationMembership.findUnique({
-      where: { organizationId_userId: { organizationId: ctx.organizationId, userId: existing.id } },
-    });
-    if (prior?.isActive) throw new ConflictException('This user is already an active member');
+    const existing = await this.prisma.user.findUnique({ where: { email }, select: { id: true, isActive: true } });
+    if (existing && !existing.isActive) throw new ConflictException('This email belongs to a deactivated Hotel OS account; contact support before inviting it');
+    if (existing) {
+      const prior = await this.prisma.organizationMembership.findUnique({
+        where: { organizationId_userId: { organizationId: ctx.organizationId, userId: existing.id } },
+      });
+      if (prior?.isActive) throw new ConflictException('This user is already an active member');
+    }
     const pendingInvitation = await this.prisma.organizationInvitation.findFirst({
       where: { organizationId: ctx.organizationId, invitedEmail: email, acceptedAt: null, revokedAt: null, expiresAt: { gt: new Date() } },
     });
@@ -130,8 +161,86 @@ export class OrganizationsService {
       tokenHash: this.hash(rawToken), invitedByUserId: user.id,
       expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
     }});
-    // The raw token is returned once for delivery through a configured secure channel.
-    return { id: invitation.id, email, role, expiresAt: invitation.expiresAt, invitationToken: rawToken, delivery: 'Send this one-time token through a verified invitation channel; it is not emailed automatically.' };
+    const organization = await this.prisma.organization.findUnique({ where: { id: ctx.organizationId }, select: { name: true } });
+    const configuredAcceptUrl = this.config.get<string>('INVITATION_ACCEPT_URL');
+    const webOrigin = this.config.get<string>('WEB_ORIGIN')?.split(',')[0]?.trim();
+    const baseUrl = configuredAcceptUrl || (webOrigin ? `${webOrigin.replace(/\\/$/, '')}/accept-invitation` : null);
+    if (!baseUrl) {
+      await this.prisma.organizationInvitation.update({ where: { id: invitation.id }, data: { revokedAt: new Date() } });
+      throw new ServiceUnavailableException('Set INVITATION_ACCEPT_URL or WEB_ORIGIN before sending invitations');
+    }
+    const invitationUrl = new URL(baseUrl);
+    invitationUrl.searchParams.set('token', rawToken);
+    try {
+      const delivery = await this.deliverInvitation(email, organization?.name || 'your hotel group', role, invitationUrl.toString());
+      return {
+        id: invitation.id, email, role, expiresAt: invitation.expiresAt,
+        delivery: delivery.sent ? { status: 'SENT', provider: delivery.provider } : { status: 'NOT_CONFIGURED', message: 'Configure Resend to send invitation emails' },
+        ...(!delivery.sent ? { invitationUrl: invitationUrl.toString(), invitationToken: rawToken } : {}),
+      };
+    } catch (error) {
+      await this.prisma.organizationInvitation.update({ where: { id: invitation.id }, data: { revokedAt: new Date() } });
+      throw error;
+    }
+  }
+
+  async registerFromInvitation(body: any) {
+    const token = String(body.token || '').trim();
+    const firstName = String(body.firstName || '').trim();
+    const lastName = String(body.lastName || '').trim();
+    const username = String(body.username || '').trim().toLowerCase();
+    const password = String(body.password || '');
+    if (token.length < 32 || token.length > 200) throw new BadRequestException('A valid invitation token is required');
+    if (!firstName || firstName.length > 80 || !lastName || lastName.length > 80) throw new BadRequestException('First and last name are required (maximum 80 characters each)');
+    if (!/^[a-z0-9._-]{3,40}$/.test(username)) throw new BadRequestException('Username must be 3–40 characters using letters, numbers, dots, underscores or hyphens');
+    if (password.length < 12 || password.length > 128) throw new BadRequestException('Password must contain 12–128 characters');
+    const invitation = await this.prisma.organizationInvitation.findUnique({ where: { tokenHash: this.hash(token) } });
+    if (!invitation || invitation.acceptedAt || invitation.revokedAt || invitation.expiresAt <= new Date()) throw new NotFoundException('Invitation is invalid, expired or already used');
+    const organization = await this.prisma.organization.findUnique({ where: { id: invitation.organizationId }, select: { id: true, name: true, status: true } });
+    if (organization?.status !== 'ACTIVE') throw new ForbiddenException('This hotel group is currently suspended');
+    const existing = await this.prisma.user.findUnique({ where: { email: invitation.invitedEmail }, select: { id: true } });
+    if (existing) throw new ConflictException('An account already exists for this email. Sign in and accept the invitation instead.');
+    const usernameExists = await this.prisma.user.findUnique({ where: { username }, select: { id: true } });
+    if (usernameExists) throw new ConflictException('Username is already in use');
+    const passwordHash = await bcrypt.hash(password, 12);
+    let created: any;
+    try {
+      created = await this.prisma.$transaction(async tx => {
+        const current = await tx.organizationInvitation.findUnique({ where: { id: invitation.id } });
+        if (!current || current.acceptedAt || current.revokedAt || current.expiresAt <= new Date()) throw new ConflictException('Invitation is no longer available');
+        const user = await tx.user.create({ data: {
+          email: invitation.invitedEmail, username, firstName, lastName, passwordHash,
+          role: 'FRONT_OFFICE', propertyId: null, isActive: true,
+        } });
+        const membership = await tx.organizationMembership.create({ data: {
+          organizationId: invitation.organizationId, userId: user.id, role: invitation.role, isActive: true,
+        } });
+        await tx.organizationInvitation.update({ where: { id: invitation.id }, data: { acceptedAt: new Date() } });
+        return { user, membership };
+      }, { isolationLevel: 'Serializable' });
+    } catch (error: any) {
+      if (error?.code === 'P2002') throw new ConflictException('This email or username is already registered');
+      throw error;
+    }
+    const activeProperty = await this.prisma.property.findFirst({
+      where: { organizationId: invitation.organizationId, isActive: true },
+      select: { id: true, name: true }, orderBy: { createdAt: 'asc' },
+    });
+    if (!activeProperty) throw new NotFoundException('The hotel group has no active properties');
+    const effectiveRole = invitation.role === 'GROUP_OWNER' || invitation.role === 'GROUP_ADMIN'
+      ? 'ADMIN' : invitation.role === 'GROUP_MANAGER' ? 'MANAGER' : 'GROUP_VIEWER';
+    const access_token = await this.jwt.signAsync({
+      sub: created.user.id, email: created.user.email, username,
+      role: effectiveRole, accountRole: created.user.role, propertyId: activeProperty.id,
+      organizationId: invitation.organizationId, organizationRole: created.membership.role,
+      propertyContextSwitched: true,
+    }, { expiresIn: '2h' });
+    return {
+      success: true, access_token,
+      user: { id: created.user.id, email: created.user.email, username, firstName, lastName, accountRole: created.user.role },
+      organization: { id: organization.id, name: organization.name },
+      membership: created.membership, activeProperty,
+    };
   }
 
   async invitations(user: any) {
