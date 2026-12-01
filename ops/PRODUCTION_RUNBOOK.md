@@ -19,7 +19,7 @@
 8. Register webhook URLs with vendors and validate signature format against their official documentation before production traffic.
 
 ## Backups and recovery
-- Schedule `ops/backup-postgres.sh` daily from a secured host or backup runner; store copies off-host.
+- The Compose backup runner executes `ops/backup-postgres.sh` immediately and then every 24 hours. It writes encrypted dumps and SHA-256 checksums to the persistent backup volume. Set `BACKUP_S3_BUCKET`, `AWS_DEFAULT_REGION` and a dedicated least-privilege AWS identity to upload both artifacts off-host; without the bucket setting, backups remain only on the local Docker volume.
 - Set a separate `BACKUP_ENCRYPTION_KEY`; never store it beside the database.
 - Retain daily backups for at least 30 days, plus monthly copies according to legal obligations.
 - Enable PostgreSQL point-in-time recovery/WAL archiving where available.
