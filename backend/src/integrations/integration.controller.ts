@@ -23,5 +23,8 @@ export class IntegrationController {
   @Roles('SUPER_ADMIN','ADMIN','FRONT_DESK')
   @Post('keycards/:id/revoke') revoke(@AuthUser() user: any, @Param('id') id: string) { return this.service.revokeKeycard(user.propertyId, id); }
   @Public()
+  @Post('payments/:provider/webhook')
+  paymentWebhook(@Param('provider') provider: string, @Headers('x-provider-signature') signature: string, @Body() body: any) { return this.service.paymentWebhook(provider, signature, body); }
+  @Public()
   @Post('ota/:provider/webhook') otaWebhook(@Param('provider') provider: string, @Headers('x-provider-signature') signature: string, @Body() body: any) { return this.service.otaWebhook(provider, signature, body); }
 }
