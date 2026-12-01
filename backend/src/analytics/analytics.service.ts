@@ -33,7 +33,7 @@ export class AnalyticsService {
       this.prisma.stay.count({ where: { propertyId, status: 'ACTIVE' } }),
       this.prisma.reservation.count({ where: { propertyId, createdAt: dateRange } }),
       this.prisma.folio.aggregate({ where: { propertyId, openedAt: dateRange }, _sum: { grandTotal: true, paidTotal: true, balance: true } }),
-      this.prisma.payment.aggregate({ where: { propertyId, status: 'CAPTURED', createdAt: dateRange }, _sum: { amount: true }, _count: { _all: true } }),
+      this.prisma.payment.aggregate({ where: { propertyId, status: 'CAPTURED', receivedAt: dateRange }, _sum: { amount: true }, _count: { _all: true } }),
       this.prisma.restaurantOrder.count({ where: { propertyId, createdAt: dateRange } }),
       this.prisma.maintenanceIssue.count({ where: { propertyId, status: { notIn: ['RESOLVED', 'CLOSED'] } } }),
       this.prisma.room.count({ where: { propertyId, housekeepingStatus: 'DIRTY' } }),
