@@ -22,6 +22,7 @@ model Organization {
   properties      Property[]
   memberships     OrganizationMembership[]
   invitations     OrganizationInvitation[]
+  propertyInvitations OrganizationPropertyInvitation[]
   @@index([status, createdAt])
 }
 
@@ -1075,4 +1076,20 @@ model OrganizationInvitation {
   organization      Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   @@index([organizationId, invitedEmail, createdAt])
   @@index([expiresAt, acceptedAt, revokedAt])
+}
+
+
+model OrganizationPropertyInvitation {
+  id               String       @id @default(uuid())
+  organizationId   String
+  propertyId       String
+  tokenHash        String       @unique
+  invitedByUserId  String
+  expiresAt        DateTime
+  acceptedAt       DateTime?
+  revokedAt        DateTime?
+  createdAt        DateTime     @default(now())
+  organization     Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  @@unique([organizationId, propertyId])
+  @@index([propertyId, expiresAt, acceptedAt, revokedAt])
 }
