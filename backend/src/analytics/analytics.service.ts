@@ -237,10 +237,27 @@ export class AnalyticsService {
         return result(['time', 'actorId', 'action', 'entity', 'entityId', 'reason'],
           logs.map(log => ({ time: log.timestamp, actorId: log.userId, action: log.action, entity: log.entity, entityId: log.entityId, reason: log.reason || '' })));
       }
-      case 'feedback':
-        return result(['status', 'message'], [], 'Guest feedback is not yet represented by a database model. No sample feedback is shown.');
-      case 'shift-reports':
-        return result(['status', 'message'], [], 'Cashier shift and drawer reconciliation data is not yet represented by a database model. No sample figures are shown.');
+      case 'feedback': {
+        const groups = await this.prisma.guestFeedback.groupBy({
+          by: ['category', 'status'], where: { propertyId, createdAt: date },
+          _count: { _all: true }, _avg: { rating: true },
+        });
+        return result(['category', 'status', 'feedbackCount', 'averageRating'],
+          groups.map(group => ({ category: group.category, status: group.status, feedbackCount: group._count._all, averageRating: group._avg.rating === null ? null : Number(group._avg.rating.toFixed(2)) })));
+      }
+      case 'shift-reports': {
+        const shifts = await this.prisma.cashierShift.findMany({
+          where: { propertyId, openedAt: date },
+          include: { transactions: true }, orderBy: { openedAt: 'desc' }, take: 500,
+        });
+        return result(['shiftNumber', 'cashierId', 'status', 'openedAt', 'closedAt', 'openingFloat', 'cashSales', 'cashIn', 'cashOut', 'expectedCash', 'countedCash', 'variance'],
+          shifts.map(shift => {
+            const cashSales = shift.transactions.filter(item => item.type === 'SALE' && item.method === 'CASH').reduce((sum, item) => sum + decimal(item.amount), 0);
+            const cashIn = shift.transactions.filter(item => item.type === 'CASH_IN').reduce((sum, item) => sum + decimal(item.amount), 0);
+            const cashOut = shift.transactions.filter(item => item.type === 'CASH_OUT' || item.type === 'REFUND').reduce((sum, item) => sum + decimal(item.amount), 0);
+            return { shiftNumber: shift.shiftNumber, cashierId: shift.cashierId, status: shift.status, openedAt: shift.openedAt, closedAt: shift.closedAt, openingFloat: decimal(shift.openingFloat), cashSales, cashIn, cashOut, expectedCash: decimal(shift.expectedCash), countedCash: shift.countedCash === null ? null : decimal(shift.countedCash), variance: shift.cashVariance === null ? null : decimal(shift.cashVariance) };
+          }));
+      }
       default:
         throw new NotFoundException('Unknown report type');
     }
