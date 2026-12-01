@@ -1,0 +1,27 @@
+import { Body, Controller, Get, Headers, Param, Post } from '@nestjs/common';
+import { AuthUser } from '../auth/decorators/auth-user.decorator.js';
+import { Public } from '../auth/decorators/public.decorator.js';
+import { Roles } from '../auth/decorators/roles.decorator.js';
+import { IntegrationService } from './integration.service.js';
+@Controller('integrations')
+export class IntegrationController {
+  constructor(private readonly service: IntegrationService) {}
+  @Roles('SUPER_ADMIN','ADMIN','MANAGER')
+  @Get() list(@AuthUser() user: any) { return this.service.list(user.propertyId, user.role === 'SUPER_ADMIN'); }
+  @Roles('SUPER_ADMIN')
+  @Post('platform/configure') platformConfigure(@Body() body: any) { return this.service.configure(null, body); }
+  @Roles('SUPER_ADMIN','ADMIN')
+  @Post('configure') configure(@AuthUser() user: any, @Body() body: any) { return this.service.configure(user.propertyId, body); }
+  @Roles('SUPER_ADMIN','ADMIN')
+  @Post(':id/activate') activate(@AuthUser() user: any, @Param('id') id: string) { return this.service.activate(user.role === 'SUPER_ADMIN' ? null : user.propertyId, id); }
+  @Roles('SUPER_ADMIN','ADMIN','CASHIER')
+  @Post('payments/intent') payment(@AuthUser() user: any, @Body() body: any) { return this.service.createPaymentIntent(user.propertyId, user.id, body); }
+  @Roles('SUPER_ADMIN','ADMIN','FRONT_DESK')
+  @Post('messages/send') message(@AuthUser() user: any, @Body() body: any) { return this.service.sendMessage(user.propertyId, body); }
+  @Roles('SUPER_ADMIN','ADMIN','FRONT_DESK')
+  @Post('keycards/issue') issue(@AuthUser() user: any, @Body() body: any) { return this.service.issueKeycard(user.propertyId, body); }
+  @Roles('SUPER_ADMIN','ADMIN','FRONT_DESK')
+  @Post('keycards/:id/revoke') revoke(@AuthUser() user: any, @Param('id') id: string) { return this.service.revokeKeycard(user.propertyId, id); }
+  @Public()
+  @Post('ota/:provider/webhook') otaWebhook(@Param('provider') provider: string, @Headers('x-provider-signature') signature: string, @Body() body: any) { return this.service.otaWebhook(provider, signature, body); }
+}
