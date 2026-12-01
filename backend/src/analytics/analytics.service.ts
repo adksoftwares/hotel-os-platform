@@ -19,10 +19,12 @@ export class AnalyticsService {
   async getOperations(propertyId: string, from?: string, to?: string) {
     const dateRange = range(from, to);
     const [
+      property,
       totalRooms, occupiedRooms, vacantRooms, reservedRooms, outOfServiceRooms,
       arrivals, departures, activeStays, reservationsCreated,
       folios, payments, restaurantOrders, openMaintenance, dirtyRooms, readyRooms,
     ] = await Promise.all([
+      this.prisma.property.findUnique({ where: { id: propertyId }, select: { id: true, name: true, currency: true, timezone: true } }),
       this.prisma.room.count({ where: { propertyId } }),
       this.prisma.room.count({ where: { propertyId, occupancyStatus: 'OCCUPIED' } }),
       this.prisma.room.count({ where: { propertyId, occupancyStatus: 'VACANT' } }),
@@ -41,6 +43,7 @@ export class AnalyticsService {
     ]);
     const amount = (value: unknown) => Number(value ?? 0);
     return {
+      property: property ? { id: property.id, name: property.name, currency: property.currency, timezone: property.timezone } : null,
       propertyId,
       rooms: { total: totalRooms, occupied: occupiedRooms, vacant: vacantRooms, reserved: reservedRooms, outOfService: outOfServiceRooms, occupancyRate: totalRooms ? Math.round(occupiedRooms / totalRooms * 10000) / 100 : 0 },
       frontOffice: { arrivals, departures, activeStays, reservationsCreated },
