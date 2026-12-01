@@ -1,6 +1,5 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, PaymentStatus } from '@prisma/client';
-import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 @Injectable()
@@ -36,6 +35,8 @@ export class CashierService {
     return this.prisma.$transaction(async tx => {
       let paymentId: string | null = null;
       if (type === 'SALE') {
+        const prior = await tx.cashierTransaction.findFirst({ where: { propertyId, paymentId: body.paymentId, type: 'SALE' } });
+        if (prior) throw new ConflictException('This payment has already been posted to a cashier shift');
         if (!body.paymentId) throw new BadRequestException('A captured payment is required for a sale entry');
         const payment = await tx.payment.findFirst({ where: { id: body.paymentId, propertyId, status: PaymentStatus.CAPTURED } });
         if (!payment) throw new NotFoundException('Captured payment not found');
