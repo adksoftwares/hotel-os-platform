@@ -148,6 +148,22 @@ export class AuthService {
     if (existing.role === 'SUPER_ADMIN' && currentUser?.role !== 'SUPER_ADMIN') {
       throw new ForbiddenException('Unauthorized to modify Super Admin account');
     }
+    const nextEmail = dto.email?.trim().toLowerCase();
+    const nextUsername = dto.username?.trim().toLowerCase();
+    if (dto.email !== undefined && !nextEmail) throw new BadRequestException('Email cannot be empty');
+    if (dto.username !== undefined && !nextUsername) throw new BadRequestException('Username cannot be empty');
+    if (nextEmail || nextUsername) {
+      const duplicate = await this.prisma.user.findFirst({
+        where: {
+          id: { not: id },
+          OR: [
+            ...(nextEmail ? [{ email: nextEmail }] : []),
+            ...(nextUsername ? [{ username: nextUsername }] : []),
+          ],
+        },
+      });
+      if (duplicate) throw new BadRequestException('Username or email is already registered');
+    }
     if (dto.role) {
       const nextRole = dto.role.toUpperCase();
       if (!HOTEL_ROLES.has(nextRole)) throw new BadRequestException('Unsupported staff role');
@@ -159,8 +175,8 @@ export class AuthService {
     if (dto.firstName !== undefined) data.firstName = dto.firstName.trim();
     if (dto.lastName !== undefined) data.lastName = dto.lastName.trim();
     if (dto.phone !== undefined) data.phone = dto.phone.trim() || null;
-    if (dto.email !== undefined) data.email = dto.email.trim().toLowerCase();
-    if (dto.username !== undefined) data.username = dto.username.trim().toLowerCase();
+    if (nextEmail !== undefined) data.email = nextEmail;
+    if (nextUsername !== undefined) data.username = nextUsername;
     if (dto.role !== undefined) data.role = dto.role.toUpperCase();
     if (dto.isActive === false && existing.id === currentUser?.id) throw new ForbiddenException('You cannot suspend your own account');
     if (dto.isActive !== undefined) data.isActive = dto.isActive;
