@@ -169,6 +169,9 @@ export class IntegrationService {
     return this.prisma.keycardCredential.update({ where: { id }, data: { status: 'REVOKED', revokedAt: new Date() } });
   }
 
+  async listOtaRoomTypes(propertyId: string) {
+    return this.prisma.roomType.findMany({ where: { propertyId }, select: { id: true, name: true, basePrice: true, _count: { select: { rooms: true } } }, orderBy: { name: 'asc' } });
+  }
   async listOtaMappings(propertyId: string, provider?: string) {
     return this.prisma.otaRoomMapping.findMany({
       where: { propertyId, ...(provider ? { provider } : {}) },
