@@ -28,7 +28,7 @@
 - Alert on missed runs, unexpected file size, stale backups and failed off-host replication.
 
 ## Monitoring and incident response
-- Container health checks cover API-to-database readiness; alert on unhealthy/restarting containers.
+- Start the optional monitoring stack with `docker compose --profile monitoring --env-file .env.production -f docker-compose.production.yml up -d`; it includes Prometheus HTTP probes, Blackbox Exporter, Alertmanager webhook routing and Grafana. Set `ALERT_WEBHOOK_URL` to a secured incident/webhook receiver and `GRAFANA_ADMIN_PASSWORD` before startup. Grafana is bound to localhost port 3300, Prometheus to 9090 and Alertmanager to 9093; expose them only through an authenticated VPN/reverse proxy if remote access is required.\n- Prometheus rules alert on API/frontend unavailability and slow probes. Configure a real external webhook receiver and test alert delivery during staging; no external monitoring account or receiver is provisioned by the repository.\n- Container health checks cover API-to-database readiness; alert on unhealthy/restarting containers.
 - Collect application stdout/stderr centrally; redact credentials, tokens, payment data and guest PII.
 - Alert on 5xx rate, latency, login failures, webhook signature failures, payment failures, database saturation, disk use and backup age.
 - Keep trace IDs from API responses for incident investigation. Avoid logging full request bodies.
