@@ -21,6 +21,7 @@ model Organization {
   updatedAt       DateTime               @updatedAt
   properties      Property[]
   memberships     OrganizationMembership[]
+  invitations     OrganizationInvitation[]
   @@index([status, createdAt])
 }
 
@@ -1057,4 +1058,21 @@ model KeycardCredential {
   property       Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
   stay           Stay @relation(fields: [stayId], references: [id], onDelete: Cascade)
   @@index([propertyId, stayId])
+}
+
+
+model OrganizationInvitation {
+  id                String       @id @default(uuid())
+  organizationId    String
+  invitedEmail      String
+  role              String       @default("GROUP_MANAGER")
+  tokenHash         String       @unique
+  invitedByUserId   String
+  expiresAt         DateTime
+  acceptedAt        DateTime?
+  revokedAt         DateTime?
+  createdAt         DateTime     @default(now())
+  organization      Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  @@index([organizationId, invitedEmail, createdAt])
+  @@index([expiresAt, acceptedAt, revokedAt])
 }
