@@ -910,6 +910,7 @@ model IntegrationEvent {
   processedAt    DateTime?
   @@index([provider, externalId])
   @@index([category, receivedAt])
+  @@unique([provider, category, externalId])
 }
 
 model OtaReservationLink {
