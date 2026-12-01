@@ -3,7 +3,8 @@ import {useCallback,useEffect,useState} from 'react';
 const API=(process.env.NEXT_PUBLIC_API_URL||'http://localhost:3001').replace(/\/$/,'');
 type Integration={id:string;provider:string;category:string;status:string;propertyId?:string|null;config?:{baseUrl?:string;accountId?:string}};
 type Mapping={id:string;provider:string;roomTypeId:string;externalPropertyId:string;externalRoomId:string;externalRatePlanId:string;roomType:{name:string}};
-type SyncRun={id:string;provider:string;status:string;requestCount:number;createdAt:string;error?:string|null};\ntype RoomType={id:string;name:string;basePrice:string|number;_count:{rooms:number}};
+type SyncRun={id:string;provider:string;status:string;requestCount:number;createdAt:string;error?:string|null}; 
+type RoomType={id:string;name:string;basePrice:string|number;_count:{rooms:number}};
 export default function IntegrationsPage(){
  const [rows,setRows]=useState<Integration[]>([]),[provider,setProvider]=useState('whatsapp-cloud'),[category,setCategory]=useState('MESSAGING'),[baseUrl,setBaseUrl]=useState('https://graph.facebook.com'),[accountId,setAccountId]=useState(''),[error,setError]=useState(''),[notice,setNotice]=useState('');
  const [mappings,setMappings]=useState<Mapping[]>([]),[roomTypes,setRoomTypes]=useState<RoomType[]>([]),[channel,setChannel]=useState('booking-com'),[roomTypeId,setRoomTypeId]=useState(''),[externalPropertyId,setExternalPropertyId]=useState(''),[externalRoomId,setExternalRoomId]=useState(''),[externalRatePlanId,setExternalRatePlanId]=useState('');
