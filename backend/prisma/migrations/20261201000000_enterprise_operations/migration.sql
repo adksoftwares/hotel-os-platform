@@ -92,3 +92,10 @@ ALTER TABLE "ProviderIntegration" ADD CONSTRAINT "ProviderIntegration_propertyId
 ALTER TABLE "OtaReservationLink" ADD CONSTRAINT "OtaReservationLink_propertyId_fkey" FOREIGN KEY ("propertyId") REFERENCES "Property"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 ALTER TABLE "MessageDelivery" ADD CONSTRAINT "MessageDelivery_propertyId_fkey" FOREIGN KEY ("propertyId") REFERENCES "Property"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 ALTER TABLE "KeycardCredential" ADD CONSTRAINT "KeycardCredential_propertyId_fkey" FOREIGN KEY ("propertyId") REFERENCES "Property"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+
+ALTER TABLE "GuestFeedback" ADD CONSTRAINT "GuestFeedback_stayId_fkey" FOREIGN KEY ("stayId") REFERENCES "Stay"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "GuestFeedback" ADD CONSTRAINT "GuestFeedback_reservationId_fkey" FOREIGN KEY ("reservationId") REFERENCES "Reservation"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "CashierTransaction" ADD CONSTRAINT "CashierTransaction_paymentId_fkey" FOREIGN KEY ("paymentId") REFERENCES "Payment"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "OtaReservationLink" ADD CONSTRAINT "OtaReservationLink_reservationId_fkey" FOREIGN KEY ("reservationId") REFERENCES "Reservation"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "KeycardCredential" ADD CONSTRAINT "KeycardCredential_stayId_fkey" FOREIGN KEY ("stayId") REFERENCES "Stay"("id") ON DELETE CASCADE ON UPDATE CASCADE;
