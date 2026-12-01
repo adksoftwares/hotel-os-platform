@@ -28,7 +28,7 @@ export class AuthService {
     let effectiveRole = user.role;
     if (user.role !== 'SUPER_ADMIN' && !activePropertyId) {
       const groupMembership = await this.prisma.organizationMembership.findFirst({
-        where: { userId: user.id, isActive: true, organization: { properties: { some: { isActive: true } } } },
+        where: { userId: user.id, isActive: true, organization: { status: 'ACTIVE', properties: { some: { isActive: true } } } },
         include: { organization: { include: { properties: { where: { isActive: true }, select: { id: true }, orderBy: { createdAt: 'asc' }, take: 1 } } } },
         orderBy: { createdAt: 'asc' },
       });
