@@ -1,5 +1,5 @@
-import { OperationalReport } from '@/components/reports/OperationalReport';
+import { DomainReport } from '@/components/reports/DomainReport';
 
 export default function ReportPage() {
-  return <OperationalReport title="Daily Revenue" description="Captured payments, folio totals and outstanding balances for the selected period." />;
+  return <DomainReport reportKey="daily-revenue" title="Daily Revenue" description="Payment records and captured financial activity for the selected period." />;
 }
