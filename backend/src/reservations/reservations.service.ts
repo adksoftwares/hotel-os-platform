@@ -38,11 +38,18 @@ export class ReservationsService {
       // 2. Lock & Check Room Type
       const roomType = await tx.roomType.findUnique({ where: { id: roomTypeId, propertyId } });
       if (!roomType) throw new NotFoundException('Room Type not found');
+      if (adults + children > roomType.capacity) {
+        throw new BadRequestException('Guest count exceeds the selected room type capacity');
+      }
 
       // 3. If a specific room is requested, check overlapping reservations for this specific room
       if (roomId) {
         const room = await tx.room.findUnique({ where: { id: roomId, propertyId, roomTypeId } });
         if (!room) throw new NotFoundException('Specific room not found or does not belong to this room type');
+        if (room.operationalStatus !== 'AVAILABLE') throw new ConflictException('Selected room is out of service or blocked');
+        if (adults > room.capacityAdults || children > room.capacityChildren) {
+          throw new BadRequestException('Guest count exceeds the selected room capacity');
+        }
 
         // Check overlaps
         const overlapping = await tx.reservation.findFirst({
