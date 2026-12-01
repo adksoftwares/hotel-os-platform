@@ -129,10 +129,10 @@ export class IntegrationService {
       if (provider === 'whatsapp-cloud') {
         const { config, baseUrl, token } = await this.integration(propertyId, provider, 'MESSAGING');
         const phoneNumberId = String(config.accountId || '');
-        if (!phoneNumberId || !/^\\d{5,30}$/.test(phoneNumberId)) throw new ServiceUnavailableException('WhatsApp Cloud phone-number ID is not configured in the provider account ID field');
+        if (!phoneNumberId || !/^\d{5,30}$/.test(phoneNumberId)) throw new ServiceUnavailableException('WhatsApp Cloud phone-number ID is not configured in the provider account ID field');
         const version = String(config.apiVersion || 'v23.0');
         let configuredHost = ''; try { configuredHost = new URL(baseUrl).hostname.toLowerCase(); } catch {}
-        if (!/^v\\d+\\.\\d+$/.test(version) || configuredHost !== 'graph.facebook.com') throw new ServiceUnavailableException('WhatsApp Cloud API base URL must use graph.facebook.com and a supported Graph API version');
+        if (!/^v\d+\.\d+$/.test(version) || configuredHost !== 'graph.facebook.com') throw new ServiceUnavailableException('WhatsApp Cloud API base URL must use graph.facebook.com and a supported Graph API version');
         const response = await fetch(`https://graph.facebook.com/${version}/${phoneNumberId}/messages`, {
           method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
           body: JSON.stringify({ messaging_product: 'whatsapp', recipient_type: 'individual', to: body.recipient, type: 'template', template: { name: body.template, language: { code: body.language || 'en' }, ...(Array.isArray(body.components) ? { components: body.components } : {}) } }),
