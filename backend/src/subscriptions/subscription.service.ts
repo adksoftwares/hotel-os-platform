@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { Cron } from '@nestjs/schedule';
 
 @Injectable()
 export class SubscriptionService {
@@ -53,6 +54,40 @@ export class SubscriptionService {
     if (!propertyId || !metric || !Number.isFinite(quantity) || quantity < 0 || isNaN(start.getTime()) || isNaN(end.getTime()) || end <= start) throw new BadRequestException('Valid property, metric, quantity and period are required');
     return this.prisma.platformUsageRecord.upsert({ where: { propertyId_metric_periodStart_periodEnd: { propertyId, metric, periodStart: start, periodEnd: end } }, create: { propertyId, metric, quantity, periodStart: start, periodEnd: end }, update: { quantity } });
   }
+  @Cron('0 10 2 * * *', { timeZone: 'UTC' })
+  async generateRenewalInvoices() {
+    const now = new Date();
+    const due = await this.prisma.propertySubscription.findMany({
+      where: { status: { in: ['ACTIVE', 'TRIAL'] }, currentPeriodEnd: { lte: now } },
+      include: { plan: true },
+      take: 500,
+    });
+    for (const subscription of due) {
+      await this.prisma.$transaction(async tx => {
+        const current = await tx.propertySubscription.findUnique({ where: { id: subscription.id }, include: { plan: true } });
+        if (!current || !['ACTIVE', 'TRIAL'].includes(current.status) || current.currentPeriodEnd > now) return;
+        const periodStart = current.currentPeriodEnd;
+        const periodEnd = new Date(periodStart);
+        const annual = current.billingCycle === 'ANNUAL';
+        if (annual) periodEnd.setFullYear(periodEnd.getFullYear() + 1);
+        else periodEnd.setMonth(periodEnd.getMonth() + 1);
+        const amount = annual ? current.plan.annualPrice : current.plan.monthlyPrice;
+        const updated = await tx.propertySubscription.updateMany({
+          where: { id: current.id, currentPeriodEnd: periodStart, status: current.status },
+          data: { currentPeriodStart: periodStart, currentPeriodEnd: periodEnd, status: 'PAST_DUE' },
+        });
+        if (updated.count !== 1) return;
+        await tx.platformInvoice.create({ data: {
+          subscriptionId: current.id,
+          invoiceNumber: 'PLAT-' + randomUUID().slice(0, 8).toUpperCase(),
+          currency: current.plan.currency, subtotal: amount, total: amount, tax: 0,
+          status: 'OPEN', dueAt: now,
+        }});
+      }, { isolationLevel: 'Serializable' });
+    }
+    return { processed: due.length, ranAt: now };
+  }
+
   async markInvoicePaid(invoiceId: string, providerRef: string) {
     const invoice = await this.prisma.platformInvoice.findUnique({ where: { id: invoiceId } });
     if (!invoice) throw new NotFoundException('Platform invoice not found');
