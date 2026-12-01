@@ -35,8 +35,8 @@ export function DomainReport({reportKey,title,description}:{reportKey:string;tit
       const token=localStorage.getItem('access_token');
       fetch(`${apiBase}/super-admin/properties`,{headers:{Authorization:`Bearer ${token}`},cache:'no-store'})
         .then(async response=>{if(!response.ok)throw new Error('Unable to load hotel properties');return response.json();})
-        .then((items:PropertyOption[])=>{const active=items.filter(item=>item.isActive);setProperties(active);setPropertyId(current=>current || active[0]?.id || '');})
-        .catch(e=>setError(e instanceof Error?e.message:'Unable to load hotel properties.'));
+        .then((items:PropertyOption[])=>{const active=items.filter(item=>item.isActive);setProperties(active);setPropertyId(current=>current || active[0]?.id || '');if(active.length===0){setError('No active hotel properties are available.');setLoading(false);}})
+        .catch(e=>{setError(e instanceof Error?e.message:'Unable to load hotel properties.');setLoading(false);});
     }
   },[]);
 
