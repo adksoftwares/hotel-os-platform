@@ -54,6 +54,8 @@ model Property {
   usageRecords        PlatformUsageRecord[]
   providerIntegrations ProviderIntegration[]
   otaReservationLinks OtaReservationLink[]
+  otaRoomMappings OtaRoomMapping[]
+  otaSyncRuns OtaSyncRun[]
   messageDeliveries   MessageDelivery[]
   keycardCredentials  KeycardCredential[]
 }
@@ -154,6 +156,7 @@ model RoomType {
   reservations Reservation[]
   rooms        Room[]
   property     Property      @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  otaMappings  OtaRoomMapping[]
 }
 
 model Room {
@@ -945,6 +948,45 @@ model OtaReservationLink {
   reservation    Reservation @relation(fields: [reservationId], references: [id], onDelete: Cascade)
   @@unique([provider, externalId])
   @@index([propertyId, reservationId])
+}
+
+
+model OtaRoomMapping {
+  id                  String   @id @default(uuid())
+  propertyId          String
+  provider            String
+  roomTypeId          String
+  externalPropertyId  String
+  externalRoomId      String
+  externalRatePlanId  String
+  isActive            Boolean  @default(true)
+  lastSyncedAt        DateTime?
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+  property            Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  roomType            RoomType @relation(fields: [roomTypeId], references: [id], onDelete: Cascade)
+  @@unique([propertyId, provider, roomTypeId])
+  @@unique([provider, externalPropertyId, externalRoomId, externalRatePlanId])
+  @@index([propertyId, provider, isActive])
+}
+
+model OtaSyncRun {
+  id             String   @id @default(uuid())
+  propertyId     String
+  provider       String
+  syncType       String
+  status         String   @default("QUEUED")
+  dateFrom       DateTime?
+  dateTo          DateTime?
+  requestCount   Int      @default(0)
+  successCount   Int      @default(0)
+  error          String?
+  details        Json?
+  startedAt      DateTime?
+  completedAt    DateTime?
+  createdAt      DateTime @default(now())
+  property       Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  @@index([propertyId, provider, createdAt])
 }
 
 model MessageDelivery {
