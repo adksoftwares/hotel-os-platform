@@ -23,7 +23,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     const activePropertyId = payload.propertyId ?? null;
     let organizationRole: string | null = null;
 
-    if (activePropertyId !== account.propertyId) {
+    if (payload.propertyContextSwitched === true) {
       if (!activePropertyId || !payload.organizationId) return null;
       const [property, membership] = await Promise.all([
         this.prisma.property.findFirst({
@@ -41,6 +41,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         ? 'ADMIN' : membership.role === 'GROUP_MANAGER' ? 'MANAGER' : 'GROUP_VIEWER';
       if (payload.role !== effectiveRole) return null;
     } else {
+      if (activePropertyId !== account.propertyId) return null;
       if (activePropertyId) {
         const property = await this.prisma.property.findUnique({ where: { id: activePropertyId }, select: { isActive: true } });
         if (!property?.isActive) return null;
