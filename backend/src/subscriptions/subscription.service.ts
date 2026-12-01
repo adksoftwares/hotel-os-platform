@@ -22,7 +22,9 @@ export class SubscriptionService {
     const monthlyPrice = Number(body.monthlyPrice);
     const annualPrice = Number(body.annualPrice);
     if (!/^[A-Z0-9_-]{2,32}$/.test(code) || !name || !Number.isFinite(monthlyPrice) || monthlyPrice < 0 || !Number.isFinite(annualPrice) || annualPrice < 0) throw new BadRequestException('Valid plan code, name and non-negative prices are required');
-    const data = { code, name, description: body.description?.slice(0,500), monthlyPrice: new Prisma.Decimal(monthlyPrice), annualPrice: new Prisma.Decimal(annualPrice), currency: String(body.currency || 'USD').toUpperCase(), includedUsers: Math.max(1, Number(body.includedUsers) || 5), includedRooms: Math.max(1, Number(body.includedRooms) || 25), features: body.features || undefined, isActive: body.isActive !== false };
+    const currency = String(body.currency || 'USD').toUpperCase();
+    if (!/^[A-Z]{3}$/.test(currency)) throw new BadRequestException('Currency must be a three-letter ISO code');
+    const data = { code, name, description: body.description?.slice(0,500), monthlyPrice: new Prisma.Decimal(monthlyPrice), annualPrice: new Prisma.Decimal(annualPrice), currency, includedUsers: Math.max(1, Math.floor(Number(body.includedUsers) || 5)), includedRooms: Math.max(1, Math.floor(Number(body.includedRooms) || 25)), features: body.features || undefined, isActive: body.isActive !== false };
     return this.prisma.subscriptionPlan.upsert({ where: { code }, create: data, update: data });
   }
   async subscribe(body: any) {
@@ -30,7 +32,7 @@ export class SubscriptionService {
     const plan = await this.prisma.subscriptionPlan.findFirst({ where: { id: body.planId, isActive: true } });
     if (!plan) throw new NotFoundException('Active subscription plan not found');
     const property = await this.prisma.property.findUnique({ where: { id: propertyId } });
-    if (!property) throw new NotFoundException('Property not found');
+    if (!property || !property.isActive) throw new NotFoundException('Active property not found');
     const cycle = body.billingCycle === 'ANNUAL' ? 'ANNUAL' : 'MONTHLY';
     const start = new Date();
     const end = new Date(start); end.setMonth(end.getMonth() + (cycle === 'ANNUAL' ? 12 : 1));
@@ -52,6 +54,8 @@ export class SubscriptionService {
     const quantity = Number(body.quantity);
     const start = new Date(body.periodStart); const end = new Date(body.periodEnd);
     if (!propertyId || !metric || !Number.isFinite(quantity) || quantity < 0 || isNaN(start.getTime()) || isNaN(end.getTime()) || end <= start) throw new BadRequestException('Valid property, metric, quantity and period are required');
+    const property = await this.prisma.property.findUnique({ where: { id: propertyId } });
+    if (!property) throw new NotFoundException('Property not found');
     return this.prisma.platformUsageRecord.upsert({ where: { propertyId_metric_periodStart_periodEnd: { propertyId, metric, periodStart: start, periodEnd: end } }, create: { propertyId, metric, quantity, periodStart: start, periodEnd: end }, update: { quantity } });
   }
   @Cron('0 10 2 * * *', { timeZone: 'UTC' })
