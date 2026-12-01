@@ -99,3 +99,44 @@ ALTER TABLE "GuestFeedback" ADD CONSTRAINT "GuestFeedback_reservationId_fkey" FO
 ALTER TABLE "CashierTransaction" ADD CONSTRAINT "CashierTransaction_paymentId_fkey" FOREIGN KEY ("paymentId") REFERENCES "Payment"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 ALTER TABLE "OtaReservationLink" ADD CONSTRAINT "OtaReservationLink_reservationId_fkey" FOREIGN KEY ("reservationId") REFERENCES "Reservation"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 ALTER TABLE "KeycardCredential" ADD CONSTRAINT "KeycardCredential_stayId_fkey" FOREIGN KEY ("stayId") REFERENCES "Stay"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+
+CREATE TABLE "OtaRoomMapping" (
+  "id" TEXT NOT NULL,
+  "propertyId" TEXT NOT NULL,
+  "provider" TEXT NOT NULL,
+  "roomTypeId" TEXT NOT NULL,
+  "externalPropertyId" TEXT NOT NULL,
+  "externalRoomId" TEXT NOT NULL,
+  "externalRatePlanId" TEXT NOT NULL,
+  "isActive" BOOLEAN NOT NULL DEFAULT true,
+  "lastSyncedAt" TIMESTAMP(3),
+  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "updatedAt" TIMESTAMP(3) NOT NULL,
+  CONSTRAINT "OtaRoomMapping_pkey" PRIMARY KEY ("id")
+);
+CREATE UNIQUE INDEX "OtaRoomMapping_propertyId_provider_roomTypeId_key" ON "OtaRoomMapping"("propertyId","provider","roomTypeId");
+CREATE UNIQUE INDEX "OtaRoomMapping_provider_externalPropertyId_externalRoomId_externalRatePlanId_key" ON "OtaRoomMapping"("provider","externalPropertyId","externalRoomId","externalRatePlanId");
+CREATE INDEX "OtaRoomMapping_propertyId_provider_isActive_idx" ON "OtaRoomMapping"("propertyId","provider","isActive");
+ALTER TABLE "OtaRoomMapping" ADD CONSTRAINT "OtaRoomMapping_propertyId_fkey" FOREIGN KEY ("propertyId") REFERENCES "Property"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "OtaRoomMapping" ADD CONSTRAINT "OtaRoomMapping_roomTypeId_fkey" FOREIGN KEY ("roomTypeId") REFERENCES "RoomType"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+CREATE TABLE "OtaSyncRun" (
+  "id" TEXT NOT NULL,
+  "propertyId" TEXT NOT NULL,
+  "provider" TEXT NOT NULL,
+  "syncType" TEXT NOT NULL,
+  "status" TEXT NOT NULL DEFAULT 'QUEUED',
+  "dateFrom" TIMESTAMP(3),
+  "dateTo" TIMESTAMP(3),
+  "requestCount" INTEGER NOT NULL DEFAULT 0,
+  "successCount" INTEGER NOT NULL DEFAULT 0,
+  "error" TEXT,
+  "details" JSONB,
+  "startedAt" TIMESTAMP(3),
+  "completedAt" TIMESTAMP(3),
+  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT "OtaSyncRun_pkey" PRIMARY KEY ("id")
+);
+CREATE INDEX "OtaSyncRun_propertyId_provider_createdAt_idx" ON "OtaSyncRun"("propertyId","provider","createdAt");
+ALTER TABLE "OtaSyncRun" ADD CONSTRAINT "OtaSyncRun_propertyId_fkey" FOREIGN KEY ("propertyId") REFERENCES "Property"("id") ON DELETE CASCADE ON UPDATE CASCADE;
