@@ -214,4 +214,68 @@ export class OrganizationsService {
     await this.prisma.organizationMembership.delete({ where: { id: target.id } });
     return { success: true };
   }
+
+  async inviteProperty(user: any, targetPropertyId: string) {
+    const ctx = await this.context(user);
+    this.assertManager(ctx.membership.role);
+    if (!targetPropertyId || targetPropertyId === ctx.property.id) throw new BadRequestException('Choose another hotel property');
+    const property = await this.prisma.property.findUnique({ where: { id: targetPropertyId }, select: { id: true, name: true, organizationId: true, isActive: true } });
+    if (!property?.isActive) throw new NotFoundException('Active target hotel not found');
+    if (property.organizationId) throw new ConflictException('This hotel already belongs to a hotel group');
+    const rawToken = randomBytes(32).toString('base64url');
+    const invitation = await this.prisma.organizationPropertyInvitation.create({
+      data: { organizationId: ctx.organizationId, propertyId: property.id, tokenHash: this.hash(rawToken), invitedByUserId: user.id, expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000) },
+    });
+    return { id: invitation.id, property: { id: property.id, name: property.name }, expiresAt: invitation.expiresAt, invitationToken: rawToken, delivery: 'Provide this one-time token to the target hotel administrator through a verified channel.' };
+  }
+
+  async acceptPropertyInvitation(user: any, rawToken: string) {
+    const token = String(rawToken || '').trim();
+    if (token.length < 32 || token.length > 200) throw new BadRequestException('A valid property invitation token is required');
+    const invitation = await this.prisma.organizationPropertyInvitation.findUnique({ where: { tokenHash: this.hash(token) } });
+    if (!invitation || invitation.acceptedAt || invitation.revokedAt || invitation.expiresAt <= new Date()) throw new NotFoundException('Property invitation is invalid, expired or already used');
+    if (user.role !== 'ADMIN' && user.role !== 'SUPER_ADMIN') throw new ForbiddenException('Only the target hotel administrator can approve joining a hotel group');
+    if (user.propertyId !== invitation.propertyId) throw new ForbiddenException('Sign in as an administrator of the invited hotel property');
+    const result = await this.prisma.$transaction(async tx => {
+      const current = await tx.organizationPropertyInvitation.findUnique({ where: { id: invitation.id } });
+      if (!current || current.acceptedAt || current.revokedAt || current.expiresAt <= new Date()) throw new ConflictException('Property invitation is no longer available');
+      const updated = await tx.property.updateMany({ where: { id: invitation.propertyId, organizationId: null, isActive: true }, data: { organizationId: invitation.organizationId } });
+      if (updated.count !== 1) throw new ConflictException('Hotel is already linked to a group or is inactive');
+      await tx.organizationPropertyInvitation.update({ where: { id: invitation.id }, data: { acceptedAt: new Date() } });
+      await tx.organizationMembership.upsert({
+        where: { organizationId_userId: { organizationId: invitation.organizationId, userId: user.id } },
+        create: { organizationId: invitation.organizationId, userId: user.id, role: 'GROUP_MANAGER', isActive: true },
+        update: { role: 'GROUP_MANAGER', isActive: true },
+      });
+      return tx.property.findUnique({ where: { id: invitation.propertyId }, select: { id: true, name: true, organizationId: true } });
+    }, { isolationLevel: 'Serializable' });
+    const access_token = await this.jwt.signAsync({
+      sub: user.id, email: user.email, role: 'MANAGER', accountRole: user.accountRole || user.role,
+      propertyId: invitation.propertyId, organizationId: invitation.organizationId,
+      organizationRole: 'GROUP_MANAGER', propertyContextSwitched: false,
+    }, { expiresIn: '8h' });
+    return { success: true, property: result, organizationId: invitation.organizationId, access_token };
+  }
+
+  async propertyInvitations(user: any) {
+    const ctx = await this.context(user);
+    this.assertManager(ctx.membership.role);
+    return this.prisma.organizationPropertyInvitation.findMany({
+      where: { organizationId: ctx.organizationId, acceptedAt: null, revokedAt: null, expiresAt: { gt: new Date() } },
+      include: { },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  async revokePropertyInvitation(user: any, id: string) {
+    const ctx = await this.context(user);
+    this.assertManager(ctx.membership.role);
+    const result = await this.prisma.organizationPropertyInvitation.updateMany({
+      where: { id, organizationId: ctx.organizationId, acceptedAt: null, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
+    if (!result.count) throw new NotFoundException('Pending property invitation not found');
+    return { success: true };
+  }
+
 }
