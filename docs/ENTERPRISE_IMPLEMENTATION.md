@@ -20,18 +20,20 @@ Preserve existing ADK Hotel OS workflows and evolve the repository into a multi-
 5. Reporting: live tenant-scoped KPIs, date filters, exports and permission checks; no fabricated sample values; use property timezone, currency and tax rules.
 6. Platform operations: structured logs, trace IDs, readiness, queue monitoring, secret management, restrictive CORS, rate limits, backups and safe offline reconciliation.
 
-## Current implementation slice
-Added a tenant-scoped operations analytics endpoint and live report UI for occupancy, arrivals/departures, stays, housekeeping, maintenance, restaurant orders, folio totals and captured payments. Non-Super-Admin users are scoped to their own property. Super Admin must explicitly provide a propertyId.
+## Current implementation
+- Tenant-scoped operations analytics and live domain report pages, with report-specific role access.
+- Guest feedback records, rating/category capture, management responses and moderation, stored per property.
+- Cashier shifts with opening float, cash/card/bank movements, captured-payment posting, duplicate-payment protection, closing count and recorded variance. A partial unique database index prevents two open drawers for one cashier/property.
+- SaaS plan catalogue, monthly/annual price and quota metadata, property subscription assignment, platform invoices, usage metering records, and signed provider webhook activation.
+- Provider integration registry for payment, OTA, messaging and keycard categories. Credentials are resolved from backend environment secrets and are not stored in the database. Payment intents and signed payment webhooks update guest folios; messaging and keycard operations call the configured generic HTTPS adapter; OTA events are signature-checked, deduplicated and durably recorded.
+- Explicit default-deny endpoint role policy: protected controller routes without a declared role policy are rejected. Root/health and signed provider webhook routes are explicitly public. Room and maintenance mutations are tied to the authenticated actor and audit log.
+- Database-backed readiness endpoint, production response security headers, restrictive CORS, request throttling, Docker production images/compose topology, daily encrypted PostgreSQL backup runner, retention and deployment/operations runbooks.
 
-## Remaining delivery gates
-- Endpoint-by-endpoint role authorization and tenant isolation audit.
-- Replace all remaining placeholder reports with domain-specific queries and permission checks.
-- Add subscription plans, billing lifecycle and platform-level usage metering; these models are not present in the current schema.
-- Complete reservation modifications, cancellations, deposits, waitlists, group bookings and guest CRM workflows.
-- Finish recipe-level stock deductions, purchase approval workflows, supplier payment terms and stock reconciliation.
-- Complete immutable finance ledger, cashier shifts and configurable tax posting/reconciliation.
-- Add real OTA, payment, messaging, IoT and keycard adapters only with provider credentials/contracts.
-- Deployment runbooks, backups, monitoring and operational documentation.
+## External prerequisites / honest limits
+- Provider integrations implement a generic adapter contract, not vendor-certified PayHere/Stripe/Booking.com/Expedia/WhatsApp/door-lock connectors. Each vendor needs its real endpoint contract, account approval, credentials, webhook registration/signature compatibility and sandbox certification. OTA events are recorded for reconciliation; automatic reservation import/rate/inventory sync remains vendor-specific.
+- The deployment configuration is committed, but no cloud account, DNS, TLS certificate, hosting environment, production database, secret manager or alert destination was supplied. Production infrastructure has not been provisioned from this repository.
+- Backup automation runs in the production Compose stack when deployed. Off-host replication, managed PostgreSQL PITR/WAL retention and restore drills must be configured with the hosting provider.
+- Remaining product work includes reservation amendments/cancellations/deposits/waitlists/group bookings, supplier approval/payment terms, full immutable accounting ledger and advanced tax posting. Feedback and cashier shift reports now have database-backed operational data, but no NPS survey campaign automation is included.
 
 ## Verification
 Per request, this implementation pass does not run tests or builds. Do not describe this branch as tested, build-verified or production-certified until checks are explicitly authorized and completed.
