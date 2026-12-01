@@ -4,7 +4,7 @@
 - Put a managed TLS reverse proxy/load balancer in front of the frontend and API.
 - Expose only the frontend publicly. Route the configured API hostname to the backend.
 - Keep PostgreSQL on the private Docker network; never publish port 5432.
-- Use a managed secrets store for JWT, database and provider credentials. Do not commit populated environment files.
+- Use a managed secrets store for JWT, database and provider credentials. Do not commit populated environment files.\n- Configure the host Nginx TLS reverse proxy using `ops/nginx/hotel-os.conf`; provision and renew certificates for both frontend and API hostnames. The Compose ports bind to localhost only.
 - Deploy with: `docker compose --env-file .env.production -f docker-compose.production.yml up -d --build`.
 
 ## First deployment
