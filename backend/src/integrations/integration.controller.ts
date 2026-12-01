@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Headers, Param, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, Headers, Param, Post, Query, Req } from '@nestjs/common';
 import { AuthUser } from '../auth/decorators/auth-user.decorator.js';
 import { Public } from '../auth/decorators/public.decorator.js';
 import { Roles } from '../auth/decorators/roles.decorator.js';
@@ -39,6 +39,12 @@ export class IntegrationController {
   @Post('keycards/issue') issue(@AuthUser() user: any, @Body() body: any) { return this.service.issueKeycard(user.propertyId, body); }
   @Roles('SUPER_ADMIN','ADMIN','FRONT_OFFICE', 'RECEPTIONIST')
   @Post('keycards/:id/revoke') revoke(@AuthUser() user: any, @Param('id') id: string) { return this.service.revokeKeycard(user.propertyId, id); }
+  @Public()
+  @Get('whatsapp/webhook')
+  verifyWhatsAppWebhook(@Query('hub.mode') mode: string, @Query('hub.verify_token') token: string, @Query('hub.challenge') challenge: string) { return this.service.verifyWhatsAppWebhook(mode, token, challenge); }
+  @Public()
+  @Post('whatsapp/webhook')
+  whatsappWebhook(@Req() req: any, @Headers('x-hub-signature-256') signature: string, @Body() body: any) { return this.service.whatsappWebhook(req.rawBody, signature, body); }
   @Public()
   @Post('payments/:provider/webhook')
   paymentWebhook(@Param('provider') provider: string, @Headers('x-provider-signature') signature: string, @Body() body: any) { return this.service.paymentWebhook(provider, signature, body); }
