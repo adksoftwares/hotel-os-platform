@@ -83,4 +83,167 @@ export class AnalyticsService {
       generatedAt: new Date().toISOString(),
     };
   }
+  async getDomainReport(propertyId: string, reportKey: string, from?: string, to?: string) {
+    const property = await this.prisma.property.findUnique({
+      where: { id: propertyId }, select: { id: true, name: true, currency: true, timezone: true },
+    });
+    if (!property) throw new NotFoundException('Property not found');
+    const date = dateRange(from, to, property.timezone || 'UTC');
+    const period = { from: date.gte.toISOString(), to: date.lte.toISOString() };
+    const decimal = (value: unknown) => Number(value ?? 0);
+    const result = (columns: string[], rows: any[], notice?: string) => ({
+      reportKey, property: { name: property.name, currency: property.currency, timezone: property.timezone },
+      period, columns, rows, notice, generatedAt: new Date().toISOString(),
+    });
+
+    switch (reportKey) {
+      case 'arrivals-departures': {
+        const reservations = await this.prisma.reservation.findMany({
+          where: { propertyId, status: { notIn: ['CANCELLED', 'NO_SHOW'] }, OR: [{ expectedCheckIn: date }, { expectedCheckOut: date }] },
+          include: { guest: true, room: true, roomType: true }, orderBy: { expectedCheckIn: 'asc' }, take: 500,
+        });
+        return result(['reservation', 'guest', 'room', 'roomType', 'checkIn', 'checkOut', 'status'],
+          reservations.map(r => ({ reservation: r.id, guest: `${r.guest.firstName} ${r.guest.lastName}`, room: r.room?.roomNumber || 'Unassigned', roomType: r.roomType.name, checkIn: r.expectedCheckIn, checkOut: r.expectedCheckOut, status: r.status })));
+      }
+      case 'guest-history': {
+        const guests = await this.prisma.guest.findMany({
+          where: { propertyId }, include: {
+            reservations: { where: { createdAt: date }, select: { id: true, status: true, expectedCheckIn: true, expectedCheckOut: true } },
+            stays: { where: { actualCheckInAt: date }, select: { id: true, status: true, actualCheckInAt: true, actualCheckOutAt: true } },
+          }, orderBy: { createdAt: 'desc' }, take: 500,
+        });
+        return result(['guest', 'email', 'phone', 'reservationsInPeriod', 'staysInPeriod', 'registered'],
+          guests.map(g => ({ guest: `${g.firstName} ${g.lastName}`, email: g.email || '', phone: g.phone || '', reservationsInPeriod: g.reservations.length, staysInPeriod: g.stays.length, registered: g.createdAt })));
+      }
+      case 'occupancy': {
+        const rooms = await this.prisma.room.findMany({ where: { propertyId }, include: { roomType: true } });
+        const groups = new Map<string, { total: number; occupied: number; vacant: number; reserved: number; unavailable: number }>();
+        for (const room of rooms) {
+          const name = room.roomType.name;
+          const group = groups.get(name) || { total: 0, occupied: 0, vacant: 0, reserved: 0, unavailable: 0 };
+          group.total++;
+          if (room.occupancyStatus === 'OCCUPIED') group.occupied++;
+          else if (room.occupancyStatus === 'VACANT') group.vacant++;
+          else if (room.occupancyStatus === 'RESERVED') group.reserved++;
+          if (room.operationalStatus !== 'AVAILABLE') group.unavailable++;
+          groups.set(name, group);
+        }
+        return result(['roomType', 'total', 'occupied', 'vacant', 'reserved', 'unavailable', 'occupancyRate'],
+          [...groups.entries()].map(([roomType, g]) => ({ roomType, ...g, occupancyRate: g.total ? Math.round(g.occupied / g.total * 10000) / 100 : 0 })));
+      }
+      case 'room-status': {
+        const rooms = await this.prisma.room.findMany({ where: { propertyId }, include: { roomType: true, floor: true }, orderBy: { roomNumber: 'asc' } });
+        return result(['room', 'roomType', 'floor', 'occupancy', 'housekeeping', 'operational'],
+          rooms.map(r => ({ room: r.roomNumber, roomType: r.roomType.name, floor: r.floor?.name || '', occupancy: r.occupancyStatus, housekeeping: r.housekeepingStatus, operational: r.operationalStatus })));
+      }
+      case 'daily-revenue':
+      case 'transactions': {
+        const payments = await this.prisma.payment.findMany({
+          where: { propertyId, receivedAt: date }, include: { folio: { select: { folioNumber: true, guest: { select: { firstName: true, lastName: true } } } } },
+          orderBy: { receivedAt: 'desc' }, take: 1000,
+        });
+        const rows = payments.map(p => ({
+          reference: p.paymentReference, folio: p.folio.folioNumber,
+          guest: p.folio.guest ? `${p.folio.guest.firstName} ${p.folio.guest.lastName}` : '',
+          amount: decimal(p.amount), currency: p.currency, method: p.method, status: p.status, receivedAt: p.receivedAt,
+        }));
+        return result(['reference', 'folio', 'guest', 'amount', 'currency', 'method', 'status', 'receivedAt'], rows,
+          payments.length ? undefined : 'No payment records were found for this period.');
+      }
+      case 'room-revenue': {
+        const items = await this.prisma.folioItem.findMany({
+          where: { folio: { propertyId }, createdAt: date },
+          include: { folio: { select: { folioNumber: true, currency: true, guest: { select: { firstName: true, lastName: true } } } } },
+          orderBy: { createdAt: 'desc' }, take: 1000,
+        });
+        return result(['folio', 'guest', 'description', 'quantity', 'subtotal', 'tax', 'total', 'currency', 'createdAt'],
+          items.map(i => ({ folio: i.folio.folioNumber, guest: i.folio.guest ? `${i.folio.guest.firstName} ${i.folio.guest.lastName}` : '', description: i.description, quantity: i.quantity, subtotal: decimal(i.subtotal), tax: decimal(i.tax), total: decimal(i.total), currency: i.currency || i.folio.currency, createdAt: i.createdAt })));
+      }
+      case 'tax': {
+        const [invoices, configs] = await Promise.all([
+          this.prisma.invoice.findMany({ where: { propertyId, issueDate: date }, orderBy: { issueDate: 'desc' }, take: 1000 }),
+          this.prisma.taxConfig.findMany({ where: { propertyId }, orderBy: { name: 'asc' } }),
+        ]);
+        return result(['invoice', 'status', 'issueDate', 'subtotal', 'tax', 'gross', 'balance'],
+          invoices.map(i => ({ invoice: i.invoiceNumber, status: i.status, issueDate: i.issueDate, subtotal: decimal(i.subtotal), tax: decimal(i.taxTotal), gross: decimal(i.grandTotal), balance: decimal(i.balance) })),
+          `Configured tax rules: ${configs.map(c => `${c.name} ${decimal(c.rate)}%${c.isInclusive ? ' inclusive' : ''}`).join('; ') || 'No tax rules configured'}`);
+      }
+      case 'pos-sales': {
+        const orders = await this.prisma.restaurantOrder.findMany({
+          where: { propertyId, createdAt: date }, include: { outlet: true, items: true },
+          orderBy: { createdAt: 'desc' }, take: 1000,
+        });
+        return result(['order', 'outlet', 'service', 'status', 'items', 'subtotal', 'discount', 'tax', 'total', 'createdAt'],
+          orders.map(o => ({ order: o.id, outlet: o.outlet.name, service: o.serviceType, status: o.status, items: o.items.length, subtotal: decimal(o.subtotal), discount: decimal(o.discountTotal), tax: decimal(o.tax), total: decimal(o.grandTotal), createdAt: o.createdAt })));
+      }
+      case 'menu-performance': {
+        const items = await this.prisma.orderItem.findMany({
+          where: { order: { propertyId, createdAt: date, status: { not: 'CANCELLED' } } },
+          include: { menuItem: { select: { name: true } } }, take: 5000,
+        });
+        const grouped = new Map<string, { item: string; quantity: number; revenue: number }>();
+        for (const line of items) {
+          const name = line.itemNameSnapshot || line.menuItem.name;
+          const group = grouped.get(name) || { item: name, quantity: 0, revenue: 0 };
+          group.quantity += decimal(line.quantity); group.revenue += decimal(line.total);
+          grouped.set(name, group);
+        }
+        return result(['item', 'quantitySold', 'revenue'], [...grouped.values()].sort((a,b) => b.revenue - a.revenue));
+      }
+      case 'purchase-orders': {
+        const orders = await this.prisma.purchaseOrder.findMany({
+          where: { propertyId, createdAt: date }, include: { supplier: true, items: { include: { item: true } } },
+          orderBy: { createdAt: 'desc' }, take: 500,
+        });
+        return result(['purchaseOrder', 'supplier', 'status', 'lineItems', 'estimatedCost', 'createdAt'],
+          orders.map(o => ({ purchaseOrder: o.poNumber, supplier: o.supplier.name, status: o.status, lineItems: o.items.length, estimatedCost: o.items.reduce((sum,i) => sum + decimal(i.quantity) * decimal(i.unitPrice), 0), createdAt: o.createdAt })));
+      }
+      case 'stock-levels': {
+        const balances = await this.prisma.stockBalance.findMany({
+          where: { propertyId }, include: { item: true, location: true }, orderBy: { item: { name: 'asc' } }, take: 5000,
+        });
+        return result(['item', 'sku', 'location', 'quantity', 'unit', 'reorderLevel'],
+          balances.map(b => ({ item: b.item.name, sku: b.item.sku, location: b.location.name, quantity: decimal(b.quantity), unit: b.item.unitOfMeasure, reorderLevel: decimal(b.item.reorderLevel) })));
+      }
+      case 'work-orders':
+      case 'asset-maintenance': {
+        const issues = await this.prisma.maintenanceIssue.findMany({
+          where: { propertyId, createdAt: date }, include: { room: true },
+          orderBy: { createdAt: 'desc' }, take: 1000,
+        });
+        return result(['room', 'issue', 'priority', 'status', 'assignedTo', 'estimatedCost', 'actualCost', 'createdAt'],
+          issues.map(i => ({ room: i.room.roomNumber, issue: i.issue, priority: i.priority, status: i.status, assignedTo: i.assignedTo || '', estimatedCost: decimal(i.estimatedCost), actualCost: decimal(i.actualCost), createdAt: i.createdAt })));
+      }
+      case 'housekeeper-productivity': {
+        const tasks = await this.prisma.housekeepingTask.findMany({
+          where: { room: { propertyId }, createdAt: date }, include: { room: true }, orderBy: { createdAt: 'desc' }, take: 3000,
+        });
+        const grouped = new Map<string, { attendant: string; assignedTasks: number; completedTasks: number; pendingTasks: number }>();
+        for (const task of tasks) {
+          const key = task.assignedTo || 'Unassigned';
+          const group = grouped.get(key) || { attendant: key, assignedTasks: 0, completedTasks: 0, pendingTasks: 0 };
+          group.assignedTasks++;
+          if (task.status === 'COMPLETED' || task.workflowStatus === 'DONE') group.completedTasks++;
+          else group.pendingTasks++;
+          grouped.set(key, group);
+        }
+        return result(['attendant', 'assignedTasks', 'completedTasks', 'pendingTasks'], [...grouped.values()]);
+      }
+      case 'audit':
+      case 'system-logs': {
+        const logs = await this.prisma.auditLog.findMany({
+          where: { propertyId, timestamp: date }, orderBy: { timestamp: 'desc' }, take: 1000,
+        });
+        return result(['time', 'actorId', 'action', 'entity', 'entityId', 'reason'],
+          logs.map(log => ({ time: log.timestamp, actorId: log.userId, action: log.action, entity: log.entity, entityId: log.entityId, reason: log.reason || '' })));
+      }
+      case 'feedback':
+        return result(['status', 'message'], [], 'Guest feedback is not yet represented by a database model. No sample feedback is shown.');
+      case 'shift-reports':
+        return result(['status', 'message'], [], 'Cashier shift and drawer reconciliation data is not yet represented by a database model. No sample figures are shown.');
+      default:
+        throw new NotFoundException('Unknown report type');
+    }
+  }
+
 }
