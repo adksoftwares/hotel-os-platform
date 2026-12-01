@@ -72,9 +72,10 @@ export class ReservationsService {
         // Counting all overlapping reservations can reject valid staggered bookings.
         const candidateRooms = await tx.room.findMany({
           where: { propertyId, roomTypeId, operationalStatus: 'AVAILABLE' },
-          select: { id: true }
+          select: { id: true, capacityAdults: true, capacityChildren: true }
         });
-        if (candidateRooms.length === 0) {
+        const eligibleRooms = candidateRooms.filter(room => adults <= room.capacityAdults && children <= room.capacityChildren);
+        if (eligibleRooms.length === 0) {
           throw new ConflictException(`No available rooms of type ${roomType.name}`);
         }
 
@@ -90,7 +91,7 @@ export class ReservationsService {
           select: { id: true, roomId: true }
         });
         const occupiedRoomIds = new Set(overlapping.map(reservation => reservation.roomId).filter((id): id is string => Boolean(id)));
-        const freeRooms = candidateRooms.filter(room => !occupiedRoomIds.has(room.id));
+        const freeRooms = eligibleRooms.filter(room => !occupiedRoomIds.has(room.id));
         const unassignedBookings = overlapping.filter(reservation => !reservation.roomId);
         if (unassignedBookings.length >= freeRooms.length) {
           throw new ConflictException(`No available rooms of type ${roomType.name} for these dates`);
