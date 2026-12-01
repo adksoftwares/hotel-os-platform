@@ -14,6 +14,11 @@ export class IntegrationController {
   @Post('configure') configure(@AuthUser() user: any, @Body() body: any) { return this.service.configure(user.propertyId, body); }
   @Roles('SUPER_ADMIN','ADMIN')
   @Post(':id/activate') activate(@AuthUser() user: any, @Param('id') id: string) { return this.service.activate(user.role === 'SUPER_ADMIN' ? null : user.propertyId, id); }
+  @Roles('SUPER_ADMIN','ADMIN','MANAGER')
+  @Post('subscriptions/invoices/:invoiceId/payment-intent')
+  platformInvoicePayment(@AuthUser() user: any, @Param('invoiceId') invoiceId: string, @Body() body: any) {
+    return this.service.createPlatformInvoiceIntent(user.role === 'SUPER_ADMIN' ? null : user.propertyId, invoiceId, String(body.provider || '').toLowerCase(), body.returnUrl);
+  }
   @Roles('SUPER_ADMIN','ADMIN','CASHIER')
   @Post('payments/intent') payment(@AuthUser() user: any, @Body() body: any) { return this.service.createPaymentIntent(user.propertyId, user.id, body); }
   @Roles('SUPER_ADMIN','ADMIN','FRONT_DESK')
