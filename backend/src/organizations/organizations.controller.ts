@@ -43,6 +43,28 @@ export class OrganizationsController {
   @Get('properties')
   properties(@AuthUser() user: any) { return this.organizations.properties(user); }
 
+  @Roles('SUPER_ADMIN', 'ADMIN', 'MANAGER')
+  @Post('property-invitations')
+  inviteProperty(@AuthUser() user: any, @Body() body: { propertyId: string }) {
+    return this.organizations.inviteProperty(user, body.propertyId);
+  }
+
+  @Roles('SUPER_ADMIN', 'ADMIN', 'MANAGER', 'GROUP_VIEWER')
+  @Post('property-invitations/accept')
+  acceptPropertyInvitation(@AuthUser() user: any, @Body() body: { token: string }) {
+    return this.organizations.acceptPropertyInvitation(user, body.token);
+  }
+
+  @Roles('SUPER_ADMIN', 'ADMIN', 'MANAGER')
+  @Get('property-invitations')
+  propertyInvitations(@AuthUser() user: any) { return this.organizations.propertyInvitations(user); }
+
+  @Roles('SUPER_ADMIN', 'ADMIN', 'MANAGER')
+  @Delete('property-invitations/:invitationId')
+  revokePropertyInvitation(@AuthUser() user: any, @Param('invitationId') id: string) {
+    return this.organizations.revokePropertyInvitation(user, id);
+  }
+
   @Roles('SUPER_ADMIN', 'ADMIN', 'MANAGER', 'GROUP_VIEWER')
   @Post('switch-property')
   switchProperty(@AuthUser() user: any, @Body() body: { propertyId: string }) {
