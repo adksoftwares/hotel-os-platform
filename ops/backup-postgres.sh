@@ -10,6 +10,8 @@ pg_dump "$DATABASE_URL" --no-owner --no-privileges | gzip -9 > "$OUT"
 if [ -n "${BACKUP_ENCRYPTION_KEY:-}" ]; then
   openssl enc -aes-256-cbc -pbkdf2 -salt -in "$OUT" -out "$OUT.enc" -pass env:BACKUP_ENCRYPTION_KEY
   rm -f "$OUT"
+  OUT="$OUT.enc"
 fi
+sha256sum "$OUT" > "$OUT.sha256"
 find "$BACKUP_DIR" -type f -mtime +"$BACKUP_RETENTION_DAYS" -delete
 echo "Backup completed: $(basename "$OUT")"
