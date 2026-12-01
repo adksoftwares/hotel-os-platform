@@ -21,7 +21,7 @@ export default function SuperAdminPage() {
   const request=useCallback(async(path:string,init:RequestInit={})=>{
     const token=localStorage.getItem('access_token');
     if(!token) throw new Error('Please sign in again.');
-    const response=await fetch(`${base}${path}`,{...init,headers:{'Content-Type':'application/json',Accept:'application/json',Authorization:`Bearer ${token}',...(init.headers||{})},cache:'no-store'});
+    const response=await fetch(`${base}${path}`,{...init,headers:{'Content-Type':'application/json',Accept:'application/json',Authorization:`Bearer ${token}`,...(init.headers||{})},cache:'no-store'});
     const data=await response.json().catch(()=>({}));
     if(!response.ok) throw new Error(data.message || 'The request could not be completed.');
     return data;
