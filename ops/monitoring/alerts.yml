@@ -1,0 +1,19 @@
+groups:
+  - name: hotel-os-availability
+    rules:
+      - alert: HotelOSServiceUnavailable
+        expr: probe_success == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Hotel OS endpoint unavailable"
+          description: "The HTTP probe for {{ $labels.instance }} has failed for at least two minutes."
+      - alert: HotelOSProbeSlow
+        expr: probe_duration_seconds > 5
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Hotel OS endpoint response is slow"
+          description: "{{ $labels.instance }} has exceeded five seconds response time."
