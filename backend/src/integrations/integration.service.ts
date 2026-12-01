@@ -29,8 +29,8 @@ export class IntegrationService {
     let parsedUrl: URL;
     try { parsedUrl = new URL(baseUrl); } catch { throw new BadRequestException('Provider endpoint URL is invalid'); }
     const host = parsedUrl.hostname.toLowerCase();
-    const privateIpv4 = /^(10\\.|127\\.|169\\.254\\.|192\\.168\\.|172\\.(1[6-9]|2[0-9]|3[0-1])\\.|0\\.)/.test(host);
-    if (parsedUrl.protocol !== 'https:' || parsedUrl.username || parsedUrl.password || privateIpv4 || host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host.endsWith('.internal') || host === '::1' || host.startsWith('fc') || host.startsWith('fe80')) {
+    const privateIpv4 = /^(10\.|127\.|169\.254\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[0-1])\.|0\.)/.test(host);
+    if (parsedUrl.protocol !== 'https:' || parsedUrl.username || parsedUrl.password || privateIpv4 || host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host.endsWith('.internal') || host === '::1' || host.startsWith('[fc') || host.startsWith('[fd') || host.startsWith('[fe80')) {
       throw new BadRequestException('Provider endpoint must be a public HTTPS URL without embedded credentials');
     }
     const data = { propertyId, provider, category, status: body.enabled === false ? 'DISABLED' : 'PENDING_CREDENTIALS', config: { baseUrl, ...(body.accountId ? { accountId: String(body.accountId).slice(0,120) } : {}) }, secretRef: this.envKey(provider, 'TOKEN') };
