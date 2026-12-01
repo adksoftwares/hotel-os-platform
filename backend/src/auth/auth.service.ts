@@ -35,15 +35,38 @@ export class AuthService {
     };
   }
 
-  async impersonate(targetUserId: string) {
-    const user = await this.prisma.user.findUnique({ where: { id: targetUserId } });
-    if (!user || !user.isActive) throw new NotFoundException('User not found or inactive');
-    const username = user.username || user.email.split('@')[0];
+  async impersonate(targetUserId: string, actorId: string, reason: string) {
+    if (!reason?.trim() || reason.trim().length > 1000) {
+      throw new BadRequestException('A support reason is required for impersonation');
+    }
+    const target = await this.prisma.user.findUnique({ where: { id: targetUserId } });
+    if (!target || !target.isActive) throw new NotFoundException('User not found or inactive');
+    if (target.role === 'SUPER_ADMIN' || !target.propertyId) {
+      throw new ForbiddenException('This account cannot be impersonated');
+    }
+    await this.prisma.auditLog.create({
+      data: {
+        propertyId: target.propertyId,
+        userId: actorId,
+        action: 'IMPERSONATE_USER',
+        entity: 'User',
+        entityId: target.id,
+        metadata: { targetEmail: target.email, targetRole: target.role, readOnly: true },
+        reason: reason.trim(),
+        timestamp: new Date(),
+      },
+    });
+    const username = target.username || target.email.split('@')[0];
     return {
       access_token: await this.jwtService.signAsync({
-        sub: user.id, email: user.email, username, role: user.role, propertyId: user.propertyId,
-      }),
-      user: { id: user.id, email: user.email, username, firstName: user.firstName, lastName: user.lastName, role: user.role, propertyId: user.propertyId },
+        sub: target.id, email: target.email, username, role: target.role,
+        propertyId: target.propertyId, isImpersonated: true, impersonatedBy: actorId,
+      }, { expiresIn: '1h' }),
+      user: {
+        id: target.id, email: target.email, username, firstName: target.firstName,
+        lastName: target.lastName, role: target.role, propertyId: target.propertyId,
+        isImpersonated: true,
+      },
     };
   }
 
