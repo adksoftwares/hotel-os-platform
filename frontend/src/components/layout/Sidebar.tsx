@@ -5,7 +5,7 @@ import { usePathname } from 'next/navigation';
 import { 
   LayoutDashboard, Key, CalendarCheck, BedDouble, 
   Utensils, ChefHat, Package, Wrench, 
-  BarChart3, Settings, Building2, List, Users, Crown
+  BarChart3, Settings, Building2, List, Users, Crown, MessageSquare, Wallet, Plug, CreditCard
 } from 'lucide-react';
 
 interface NavGroup {
@@ -40,6 +40,8 @@ const navGroups: NavGroup[] = [
     label: "FINANCE & OPERATIONS",
     items: [
       { name: "Inventory & Stock", path: "/inventory", icon: Package },
+      { name: "Cashier Shifts", path: "/cashier", icon: Wallet },
+      { name: "Guest Feedback", path: "/feedback", icon: MessageSquare },
       { name: "Maintenance", path: "/maintenance", icon: Wrench },
     ],
   },
@@ -49,6 +51,8 @@ const navGroups: NavGroup[] = [
       { name: "Staff Accounts", path: "/settings/staff", icon: Users, badge: "New" },
       { name: "Business Reports", path: "/reports", icon: BarChart3 },
       { name: "Hotel Settings", path: "/settings", icon: Settings },
+      { name: "Subscriptions", path: "/subscriptions", icon: CreditCard },
+      { name: "Integrations", path: "/integrations", icon: Plug },
     ],
   },
 ];
