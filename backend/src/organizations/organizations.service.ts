@@ -12,7 +12,10 @@ const ASSIGNABLE_ROLES = new Set(['GROUP_ADMIN', 'GROUP_MANAGER', 'GROUP_VIEWER'
 export class OrganizationsService {
   constructor(private readonly prisma: PrismaService, private readonly jwt: JwtService, private readonly config: ConfigService) {}
 
-  private escapeHtml(value: string) { return value.replace(/[&<>\"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', "'": '&#39;' })[char] || char); }
+  private escapeHtml(value: string) {
+    const replacements: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+    return value.replace(/[&<>"']/g, char => replacements[char] || char);
+  }
 
   private async deliverInvitation(email: string, organizationName: string, role: string, invitationUrl: string) {
     const apiKey = this.config.get<string>('RESEND_API_KEY');
