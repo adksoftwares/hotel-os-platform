@@ -157,6 +157,8 @@ export class OrganizationsService {
     const invitation = await this.prisma.organizationInvitation.findUnique({ where: { tokenHash: this.hash(token) } });
     if (!invitation || invitation.acceptedAt || invitation.revokedAt || invitation.expiresAt <= new Date()) throw new NotFoundException('Invitation is invalid, expired or already used');
     if (String(user.email || '').toLowerCase() !== invitation.invitedEmail.toLowerCase()) throw new ForbiddenException('Sign in with the email address this invitation was sent to');
+    const inviteOrganization = await this.prisma.organization.findUnique({ where: { id: invitation.organizationId }, select: { status: true } });
+    if (inviteOrganization?.status !== 'ACTIVE') throw new ForbiddenException('This hotel group is currently suspended');
     const membership = await this.prisma.$transaction(async tx => {
       const current = await tx.organizationInvitation.findUnique({ where: { id: invitation.id } });
       if (!current || current.acceptedAt || current.revokedAt || current.expiresAt <= new Date()) throw new ConflictException('Invitation is no longer available');
@@ -249,6 +251,8 @@ export class OrganizationsService {
     if (token.length < 32 || token.length > 200) throw new BadRequestException('A valid property invitation token is required');
     const invitation = await this.prisma.organizationPropertyInvitation.findUnique({ where: { tokenHash: this.hash(token) } });
     if (!invitation || invitation.acceptedAt || invitation.revokedAt || invitation.expiresAt <= new Date()) throw new NotFoundException('Property invitation is invalid, expired or already used');
+    const targetOrganization = await this.prisma.organization.findUnique({ where: { id: invitation.organizationId }, select: { status: true } });
+    if (targetOrganization?.status !== 'ACTIVE') throw new ForbiddenException('This hotel group is currently suspended');
     if (user.role !== 'ADMIN' && user.role !== 'SUPER_ADMIN') throw new ForbiddenException('Only the target hotel administrator can approve joining a hotel group');
     if (user.propertyId !== invitation.propertyId) throw new ForbiddenException('Sign in as an administrator of the invited hotel property');
     const result = await this.prisma.$transaction(async tx => {
@@ -315,7 +319,7 @@ export class OrganizationsService {
       where: { organizationId_userId: { organizationId, userId: user.id } },
       include: { organization: { select: { status: true } } },
     });
-    if (!membership?.isActive || membership.organization.status !== 'ACTIVE') throw new ForbiddenException('Active membership in this hotel group is required');
+    if (!membership?.isActive || membership.organization.status !== 'ACTIVE' || !GROUP_ROLES.has(membership.role)) throw new ForbiddenException('Active membership in this hotel group is required');
     const property = await this.prisma.property.findFirst({
       where: { id: propertyId, organizationId, isActive: true },
       select: { id: true, name: true },
