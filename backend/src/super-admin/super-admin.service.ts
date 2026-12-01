@@ -23,7 +23,7 @@ export class SuperAdminService {
     catch { throw new BadRequestException('A valid IANA timezone is required'); }
   }
 
-  async createProperty(input: PropertyInput) {
+  async createProperty(input: PropertyInput, actorId: string) {
     const name = input.name?.trim();
     const propertyCode = input.propertyCode?.trim().toUpperCase();
     const timezone = input.timezone?.trim() || 'UTC';
@@ -37,17 +37,28 @@ export class SuperAdminService {
       where: { OR: [{ propertyCode }, { name: { equals: name, mode: 'insensitive' } }] },
     });
     if (existing) throw new ConflictException('A property with this name or code already exists');
-    return this.prisma.property.create({
-      data: {
-        name, propertyCode, timezone, currency,
-        address: input.address?.trim() || null,
-        city: input.city?.trim() || null,
-        country: input.country?.trim() || null,
-      },
+    return this.prisma.$transaction(async tx => {
+      const property = await tx.property.create({
+        data: {
+          name, propertyCode, timezone, currency,
+          address: input.address?.trim() || null,
+          city: input.city?.trim() || null,
+          country: input.country?.trim() || null,
+        },
+      });
+      await tx.auditLog.create({
+        data: {
+          propertyId: property.id, userId: actorId, action: 'CREATE_PROPERTY',
+          entity: 'Property', entityId: property.id,
+          after: { name: property.name, propertyCode: property.propertyCode },
+          reason: 'Property provisioned by Super Admin', timestamp: new Date(),
+        },
+      });
+      return property;
     });
   }
 
-  async updateProperty(propertyId: string, input: PropertyInput) {
+  async updateProperty(propertyId: string, input: PropertyInput, actorId: string) {
     const current = await this.prisma.property.findUnique({ where: { id: propertyId } });
     if (!current) throw new NotFoundException('Property not found');
     const data: any = {};
@@ -73,7 +84,29 @@ export class SuperAdminService {
       data.currency = currency;
     }
     if (input.isActive !== undefined) data.isActive = input.isActive;
-    return this.prisma.property.update({ where: { id: propertyId }, data });
+    const duplicate = data.propertyCode || data.name ? await this.prisma.property.findFirst({
+      where: {
+        id: { not: propertyId },
+        OR: [
+          ...(data.propertyCode ? [{ propertyCode: data.propertyCode }] : []),
+          ...(data.name ? [{ name: { equals: data.name, mode: 'insensitive' as const } }] : []),
+        ],
+      },
+    }) : null;
+    if (duplicate) throw new ConflictException('Another property already uses this name or code');
+    return this.prisma.$transaction(async tx => {
+      const updated = await tx.property.update({ where: { id: propertyId }, data });
+      await tx.auditLog.create({
+        data: {
+          propertyId, userId: actorId, action: 'UPDATE_PROPERTY',
+          entity: 'Property', entityId: propertyId,
+          before: { name: current.name, propertyCode: current.propertyCode, isActive: current.isActive },
+          after: { name: updated.name, propertyCode: updated.propertyCode, isActive: updated.isActive },
+          reason: 'Property settings updated by Super Admin', timestamp: new Date(),
+        },
+      });
+      return updated;
+    });
   }
 
   async createSupportSession(propertyId: string, initiatedById: string, reason: string, durationHours: number) {
@@ -96,7 +129,7 @@ export class SuperAdminService {
         data: {
           propertyId, userId: initiatedById, action: 'CREATE_SUPPORT_SESSION',
           entity: 'SupportSession', entityId: session.id,
-          after: { sessionReference: session.sessionReference, expiresAt, scope: 'READ_ONLY' },
+          after: { sessionReference: session.sessionReference, expiresAt: expiresAt.toISOString(), scope: 'READ_ONLY' },
           reason: reason.trim(), timestamp: new Date(),
         },
       });
