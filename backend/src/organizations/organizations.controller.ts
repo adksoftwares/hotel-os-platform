@@ -1,0 +1,67 @@
+import { Body, Controller, Get, Post, Patch, Delete, Param } from '@nestjs/common';
+import { OrganizationsService } from './organizations.service.js';
+import { AuthUser } from '../auth/decorators/auth-user.decorator.js';
+import { Roles } from '../auth/decorators/roles.decorator.js';
+
+@Controller('organizations')
+export class OrganizationsController {
+  constructor(private readonly organizations: OrganizationsService) {}
+
+  @Roles('SUPER_ADMIN', 'ADMIN')
+  @Post('onboard')
+  onboard(@AuthUser() user: any, @Body() body: { name: string; slug?: string; legalName?: string; billingEmail?: string; countryCode?: string; defaultCurrency?: string; defaultTimezone?: string }) {
+    return this.organizations.onboard(user, body);
+  }
+
+  @Roles('SUPER_ADMIN', 'ADMIN', 'MANAGER')
+  @Get('current')
+  current(@AuthUser() user: any) { return this.organizations.current(user); }
+
+  @Roles('SUPER_ADMIN', 'ADMIN')
+  @Post('invitations')
+  invite(@AuthUser() user: any, @Body() body: { email: string; role?: string }) {
+    return this.organizations.invite(user, body);
+  }
+
+  @Roles('SUPER_ADMIN', 'ADMIN', 'MANAGER')
+  @Get('members')
+  members(@AuthUser() user: any) { return this.organizations.members(user); }
+
+  @Roles('SUPER_ADMIN', 'ADMIN')
+  @Patch('members/:membershipId')
+  updateMember(@AuthUser() user: any, @Param('membershipId') id: string, @Body() body: { role?: string; isActive?: boolean }) {
+    return this.organizations.updateMember(user, id, body);
+  }
+
+  @Roles('SUPER_ADMIN', 'ADMIN')
+  @Delete('members/:membershipId')
+  removeMember(@AuthUser() user: any, @Param('membershipId') id: string) {
+    return this.organizations.removeMember(user, id);
+  }
+
+  @Roles('SUPER_ADMIN', 'ADMIN', 'MANAGER')
+  @Get('properties')
+  properties(@AuthUser() user: any) { return this.organizations.properties(user); }
+
+  @Roles('SUPER_ADMIN', 'ADMIN', 'MANAGER')
+  @Post('switch-property')
+  switchProperty(@AuthUser() user: any, @Body() body: { propertyId: string }) {
+    return this.organizations.switchProperty(user, body.propertyId);
+  }
+
+  @Roles('SUPER_ADMIN', 'ADMIN', 'MANAGER')
+  @Post('invitations/accept')
+  accept(@AuthUser() user: any, @Body() body: { token: string }) {
+    return this.organizations.acceptInvitation(user, body.token);
+  }
+
+  @Roles('SUPER_ADMIN', 'ADMIN')
+  @Get('invitations')
+  invitations(@AuthUser() user: any) { return this.organizations.invitations(user); }
+
+  @Roles('SUPER_ADMIN', 'ADMIN')
+  @Delete('invitations/:invitationId')
+  revokeInvitation(@AuthUser() user: any, @Param('invitationId') id: string) {
+    return this.organizations.revokeInvitation(user, id);
+  }
+}
