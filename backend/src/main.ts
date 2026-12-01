@@ -24,6 +24,16 @@ async function bootstrap() {
     credentials: true,
   });
 
+  app.use((_req: any, res: any, next: () => void) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    res.setHeader('Cross-Origin-Resource-Policy', 'same-site');
+    if (process.env.NODE_ENV === 'production') res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    next();
+  });
+
   app.use(json({ limit: '100kb' }));
   app.use(urlencoded({ extended: true, limit: '100kb' }));
 
@@ -40,6 +50,7 @@ async function bootstrap() {
   app.useGlobalInterceptors(new TraceInterceptor());
 
   const port = configService.get<number>('PORT') || 3001;
+  app.enableShutdownHooks();
   await app.listen(port);
 }
 await bootstrap();
