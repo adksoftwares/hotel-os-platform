@@ -1,5 +1,7 @@
 import { Body, Controller, Get, Post, Patch, Delete, Param } from '@nestjs/common';
 import { OrganizationsService } from './organizations.service.js';
+import { Throttle } from '@nestjs/throttler';
+import { Public } from '../auth/decorators/public.decorator.js';
 import { AuthUser } from '../auth/decorators/auth-user.decorator.js';
 import { Roles } from '../auth/decorators/roles.decorator.js';
 
@@ -16,6 +18,13 @@ export class OrganizationsController {
   @Roles('SUPER_ADMIN', 'ADMIN', 'MANAGER', 'GROUP_VIEWER')
   @Get('current')
   current(@AuthUser() user: any) { return this.organizations.current(user); }
+
+  @Public()
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  @Post('invitations/register')
+  registerFromInvitation(@Body() body: { token: string; firstName: string; lastName: string; username: string; password: string }) {
+    return this.organizations.registerFromInvitation(body);
+  }
 
   @Roles('SUPER_ADMIN', 'ADMIN')
   @Post('invitations')
