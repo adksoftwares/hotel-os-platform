@@ -1,10 +1,12 @@
 import { Body, Controller, ForbiddenException, Param, Post, Req } from '@nestjs/common';
 import { StaysService } from './stays.service.js';
+import { Roles } from '../auth/decorators/roles.decorator.js';
 
 @Controller('properties/:propertyId/stays')
 export class StaysController {
   constructor(private readonly staysService: StaysService) {}
 
+  @Roles('SUPER_ADMIN', 'ADMIN', 'FRONT_OFFICE', 'RECEPTIONIST')
   @Post('reservations/:reservationId/check-in')
   checkIn(
     @Req() req: any,
@@ -21,6 +23,7 @@ export class StaysController {
     return this.staysService.checkIn(propertyId, reservationId, roomId, req.user.id);
   }
 
+  @Roles('SUPER_ADMIN', 'ADMIN', 'FRONT_OFFICE', 'RECEPTIONIST')
   @Post(':stayId/check-out')
   checkOut(
     @Req() req: any,
