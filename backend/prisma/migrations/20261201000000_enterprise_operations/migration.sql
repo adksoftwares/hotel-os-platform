@@ -83,3 +83,12 @@ CREATE INDEX "KeycardCredential_propertyId_stayId_idx" ON "KeycardCredential"("p
 CREATE UNIQUE INDEX "CashierShift_one_open_per_cashier" ON "CashierShift"("propertyId", "cashierId") WHERE "status" = 'OPEN';
 
 CREATE UNIQUE INDEX "IntegrationEvent_provider_category_externalId_key" ON "IntegrationEvent"("provider", "category", "externalId");
+
+
+ALTER TABLE "CashierTransaction" ADD CONSTRAINT "CashierTransaction_propertyId_fkey" FOREIGN KEY ("propertyId") REFERENCES "Property"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "PropertySubscription" ADD CONSTRAINT "PropertySubscription_propertyId_fkey" FOREIGN KEY ("propertyId") REFERENCES "Property"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "PlatformUsageRecord" ADD CONSTRAINT "PlatformUsageRecord_propertyId_fkey" FOREIGN KEY ("propertyId") REFERENCES "Property"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "ProviderIntegration" ADD CONSTRAINT "ProviderIntegration_propertyId_fkey" FOREIGN KEY ("propertyId") REFERENCES "Property"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "OtaReservationLink" ADD CONSTRAINT "OtaReservationLink_propertyId_fkey" FOREIGN KEY ("propertyId") REFERENCES "Property"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "MessageDelivery" ADD CONSTRAINT "MessageDelivery_propertyId_fkey" FOREIGN KEY ("propertyId") REFERENCES "Property"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "KeycardCredential" ADD CONSTRAINT "KeycardCredential_propertyId_fkey" FOREIGN KEY ("propertyId") REFERENCES "Property"("id") ON DELETE CASCADE ON UPDATE CASCADE;
