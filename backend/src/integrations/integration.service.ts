@@ -1,5 +1,6 @@
 import { BadGatewayException, BadRequestException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
+import { Prisma, PaymentStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 type Category = 'PAYMENT' | 'OTA' | 'MESSAGING' | 'KEYCARD';
@@ -51,9 +52,9 @@ export class IntegrationService {
     const amount = Number(body.amount);
     if (!body.folioId || !Number.isFinite(amount) || amount <= 0) throw new BadRequestException('A folio and positive amount are required');
     const folio = await this.prisma.folio.findFirst({ where: { id: body.folioId, propertyId } });
-    if (!folio || folio.status === 'CLOSED' || new (await import('@prisma/client')).Prisma.Decimal(amount).gt(folio.balance)) throw new BadRequestException('Folio is unavailable or amount exceeds balance');
+    if (!folio || folio.status === 'CLOSED' || new Prisma.Decimal(amount).gt(folio.balance)) throw new BadRequestException('Folio is unavailable or amount exceeds balance');
     const provider = String(body.provider || '').toLowerCase();
-    const ref = `PAY-${cryptoRandom()}`;
+    const ref = `PAY-${randomUUID()}`;
     const payment = await this.prisma.payment.create({ data: { propertyId, folioId: folio.id, amount, capturedAmount: 0, currency: folio.currency, method: `ONLINE:${provider}`, status: 'PENDING', paymentReference: ref, idempotencyKey: body.idempotencyKey || undefined } });
     try {
       const result = await this.request(provider, 'PAYMENT', propertyId, '/v1/payment-intents', { amount, currency: folio.currency, reference: ref, returnUrl: body.returnUrl, metadata: { propertyId, paymentId: payment.id, folioId: folio.id } });
@@ -77,11 +78,11 @@ export class IntegrationService {
     }
   }
   async issueKeycard(propertyId: string, body: any) {
-    const stay = await this.prisma.stay.findFirst({ where: { id: body.stayId, propertyId, status: 'ACTIVE' }, include: { room: true } });
+    const stay = await this.prisma.stay.findFirst({ where: { id: body.stayId, propertyId, status: 'ACTIVE' }, include: { room: true, reservation: true } });
     if (!stay) throw new NotFoundException('Active stay not found');
     const provider = String(body.provider || '').toLowerCase();
-    const result = await this.request(provider, 'KEYCARD', propertyId, '/v1/keycards/issue', { stayId: stay.id, roomNumber: stay.room.roomNumber, validFrom: body.validFrom || stay.actualCheckInAt, validUntil: body.validUntil || stay.reservationId });
-    return this.prisma.keycardCredential.create({ data: { propertyId, stayId: stay.id, provider, externalCardId: String(result.cardId || result.id || ''), validFrom: new Date(body.validFrom || stay.actualCheckInAt), validUntil: new Date(body.validUntil), status: 'ACTIVE' } });
+    const result = await this.request(provider, 'KEYCARD', propertyId, '/v1/keycards/issue', { stayId: stay.id, roomNumber: stay.room.roomNumber, validFrom: body.validFrom || stay.actualCheckInAt, validUntil: body.validUntil || stay.reservation.expectedCheckOut });
+    return this.prisma.keycardCredential.create({ data: { propertyId, stayId: stay.id, provider, externalCardId: String(result.cardId || result.id || ''), validFrom: new Date(body.validFrom || stay.actualCheckInAt), validUntil: new Date(body.validUntil || stay.reservation.expectedCheckOut), status: 'ACTIVE' } });
   }
   async revokeKeycard(propertyId: string, id: string) {
     const card = await this.prisma.keycardCredential.findFirst({ where: { id, propertyId, status: 'ACTIVE' } });
@@ -99,4 +100,37 @@ export class IntegrationService {
     return { accepted: true, eventId: event.id, note: 'Event is durably recorded; mapping and channel-specific reservation synchronization require an enabled provider adapter.' };
   }
 }
-function cryptoRandom() { return Math.random().toString(36).slice(2,14).toUpperCase(); }
+  async paymentWebhook(provider: string, signature: string, payload: any) {
+    const secret = process.env[this.envKey(provider, 'WEBHOOK_SECRET')];
+    if (!secret || !signature) throw new BadRequestException('Payment webhook signing secret or signature is missing');
+    const expected = createHmac('sha256', secret).update(JSON.stringify(payload)).digest('hex');
+    const supplied = Buffer.from(signature.replace(/^sha256=/,''));
+    const digest = Buffer.from(expected);
+    if (digest.length !== supplied.length || !timingSafeEqual(digest, supplied)) throw new BadRequestException('Invalid payment webhook signature');
+    const externalId = String(payload.eventId || payload.id || '');
+    if (!externalId) throw new BadRequestException('Provider event ID is required');
+    const duplicate = await this.prisma.integrationEvent.findFirst({ where: { provider, category: 'PAYMENT', externalId } });
+    if (duplicate) return { accepted: true, duplicate: true };
+    const event = await this.prisma.integrationEvent.create({ data: { provider, category: 'PAYMENT', externalId, eventType: String(payload.type || 'UNKNOWN'), payload, status: 'RECEIVED' } });
+    const paymentId = String(payload.metadata?.paymentId || payload.paymentId || '');
+    if (!paymentId) return { accepted: true, eventId: event.id, processed: false, reason: 'No local payment reference was supplied' };
+    const payment = await this.prisma.payment.findFirst({ where: { id: paymentId, method: `ONLINE:${provider}`, status: PaymentStatus.PENDING } });
+    if (!payment) return { accepted: true, eventId: event.id, processed: false, reason: 'No matching pending payment' };
+    const eventType = String(payload.type || '').toUpperCase();
+    if (['PAYMENT.CAPTURED','PAYMENT_SUCCEEDED','SUCCEEDED','CAPTURED'].includes(eventType)) {
+      await this.prisma.$transaction(async tx => {
+        const fresh = await tx.payment.findFirst({ where: { id: payment.id, status: PaymentStatus.PENDING } });
+        if (!fresh) return;
+        const folio = await tx.folio.findFirst({ where: { id: fresh.folioId, propertyId: fresh.propertyId } });
+        if (!folio || fresh.amount.gt(folio.balance)) throw new BadRequestException('Payment no longer matches the folio balance');
+        await tx.payment.update({ where: { id: fresh.id }, data: { status: PaymentStatus.CAPTURED, capturedAmount: fresh.amount } });
+        const balance = folio.balance.sub(fresh.amount);
+        await tx.folio.update({ where: { id: folio.id }, data: { paidTotal: folio.paidTotal.add(fresh.amount), balance, status: balance.lte(0) ? 'SETTLED' : 'PARTIALLY_SETTLED' } });
+        await tx.integrationEvent.update({ where: { id: event.id }, data: { status: 'PROCESSED', processedAt: new Date() } });
+      }, { isolationLevel: 'Serializable' });
+    } else if (['PAYMENT.FAILED','PAYMENT.CANCELLED','FAILED','CANCELLED'].includes(eventType)) {
+      await this.prisma.payment.update({ where: { id: payment.id }, data: { status: PaymentStatus.FAILED } });
+      await this.prisma.integrationEvent.update({ where: { id: event.id }, data: { status: 'PROCESSED', processedAt: new Date() } });
+    }
+    return { accepted: true, eventId: event.id };
+  }
