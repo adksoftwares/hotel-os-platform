@@ -68,7 +68,7 @@ export class IntegrationService {
     if (parsedUrl.protocol !== 'https:' || parsedUrl.username || parsedUrl.password || privateIpv4 || host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host.endsWith('.internal') || host === '::1' || host.startsWith('[fc') || host.startsWith('[fd') || host.startsWith('[fe80')) {
       throw new BadRequestException('Provider endpoint must be a public HTTPS URL without embedded credentials');
     }
-    const data = { propertyId, provider, category, status: body.enabled === false ? 'DISABLED' : 'PENDING_CREDENTIALS', config: { baseUrl, ...(body.accountId ? { accountId: String(body.accountId).slice(0,120) } : {}) }, secretRef: this.envKey(provider, 'TOKEN') };
+    const data = { propertyId, provider, category, status: body.enabled === false ? 'DISABLED' : 'PENDING_CREDENTIALS', config: { baseUrl, ...(body.accountId ? { accountId: String(body.accountId).slice(0,120) } : {}), ...(body.apiVersion && /^v\d+\.\d+$/.test(String(body.apiVersion)) ? { apiVersion: String(body.apiVersion) } : {}) }, secretRef: this.envKey(provider, 'TOKEN') };
     const current = await this.prisma.providerIntegration.findFirst({ where: { propertyId, provider, category } });
     return current ? this.prisma.providerIntegration.update({ where: { id: current.id }, data }) : this.prisma.providerIntegration.create({ data });
   }
@@ -131,7 +131,7 @@ export class IntegrationService {
         const { config, baseUrl, token } = await this.integration(propertyId, provider, 'MESSAGING');
         const phoneNumberId = String(config.accountId || '');
         if (!phoneNumberId || !/^\d{5,30}$/.test(phoneNumberId)) throw new ServiceUnavailableException('WhatsApp Cloud phone-number ID is not configured in the provider account ID field');
-        const version = String(config.apiVersion || 'v23.0');
+        const version = String(config.apiVersion || 'v26.0');
         let configuredHost = ''; try { configuredHost = new URL(baseUrl).hostname.toLowerCase(); } catch {}
         if (!/^v\d+\.\d+$/.test(version) || configuredHost !== 'graph.facebook.com') throw new ServiceUnavailableException('WhatsApp Cloud API base URL must use graph.facebook.com and a supported Graph API version');
         const response = await fetch(`https://graph.facebook.com/${version}/${phoneNumberId}/messages`, {
