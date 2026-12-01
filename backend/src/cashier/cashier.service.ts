@@ -32,6 +32,7 @@ export class CashierService {
     const method = String(body.method || 'CASH').toUpperCase();
     if (!['SALE','CASH_IN','CASH_OUT','REFUND'].includes(type)) throw new BadRequestException('Invalid cashier transaction type');
     if (!['CASH','CARD','BANK_TRANSFER','OTHER'].includes(method)) throw new BadRequestException('Invalid payment method');
+    if (type !== 'SALE' && method !== 'CASH') throw new BadRequestException('Drawer cash in/out/refund movements must use CASH; card and bank settlements must be recorded against captured payments');
     return this.prisma.$transaction(async tx => {
       const activeShift = await tx.cashierShift.findFirst({ where: { id: shift.id, propertyId, status: 'OPEN' } });
       if (!activeShift) throw new ConflictException('Cashier shift has already been closed');
@@ -42,7 +43,9 @@ export class CashierService {
         if (prior) throw new ConflictException('This payment has already been posted to a cashier shift');
         const payment = await tx.payment.findFirst({ where: { id: body.paymentId, propertyId, status: PaymentStatus.CAPTURED } });
         if (!payment) throw new NotFoundException('Captured payment not found');
-        if (payment.amount.lt(amount)) throw new ConflictException('Cashier amount exceeds captured payment amount');
+        if (payment.capturedAmount.lt(amount)) throw new ConflictException('Cashier amount exceeds captured payment amount');
+        const capturedMethod = payment.method.toUpperCase();
+        if ((method === 'CASH' && capturedMethod !== 'CASH') || (method === 'CARD' && !capturedMethod.includes('CARD') && !capturedMethod.startsWith('ONLINE:')) || (method === 'BANK_TRANSFER' && !capturedMethod.includes('BANK'))) throw new ConflictException('Cashier settlement method does not match the captured payment method');
         paymentId = payment.id;
       }
       const signed = ['CASH_IN','SALE'].includes(type) ? amount : amount.negated();
