@@ -26,6 +26,7 @@ const REPORT_ROLES: Record<string, string[]> = {
 };
 
 @Controller('analytics')
+@Roles('SUPER_ADMIN','ADMIN','AUDITOR','FRONT_OFFICE','RECEPTIONIST','RESERVATIONS','HOUSEKEEPING','MAID','CASHIER','WAITER','KITCHEN','CHEF','INVENTORY','MAINTENANCE','MANAGER')
 export class AnalyticsController {
   constructor(private readonly analytics: AnalyticsService) {}
 
