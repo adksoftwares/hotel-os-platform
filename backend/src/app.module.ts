@@ -35,7 +35,7 @@ import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
   imports: [
     ConfigModule.forRoot({ isGlobal: true }), 
     ScheduleModule.forRoot(), 
-    ThrottlerModule.forRoot([{ ttl: 60000, limit: 600 }]),
+    ThrottlerModule.forRoot([{ ttl: 60000, limit: 300 }]),
     AiModule, AuthModule, PrismaModule, RoomsModule, HousekeepingModule, ReservationsModule, StaysModule, PosModule, KitchenModule, BillingModule, InventoryModule, SuperAdminModule, AnalyticsModule, RealtimeModule, DashboardModule, HealthModule, IntegrationsModule, FeedbackModule, CashierModule, SubscriptionModule
   ],
   controllers: [AppController],
