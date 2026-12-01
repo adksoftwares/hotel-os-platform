@@ -9,16 +9,7 @@ import {
   Building2, Crown, Shield
 } from 'lucide-react';
 import { useToast } from '@/components/ui/Toast';
-import { 
-  StaffAccount, 
-  StaffRole, 
-  loadStaffAccounts, 
-  saveStaffAccounts, 
-  createStaffAccount, 
-  updateStaffAccount, 
-  resetStaffPassword, 
-  deleteStaffAccount 
-} from '@/lib/staffStorage';
+import { StaffAccount, StaffRole } from '@/lib/staffStorage';
 
 export default function StaffManagementPage() {
   const { toast } = useToast();
