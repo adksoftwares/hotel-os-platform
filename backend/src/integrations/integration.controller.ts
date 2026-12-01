@@ -21,11 +21,11 @@ export class IntegrationController {
   }
   @Roles('SUPER_ADMIN','ADMIN','CASHIER')
   @Post('payments/intent') payment(@AuthUser() user: any, @Body() body: any) { return this.service.createPaymentIntent(user.propertyId, user.id, body); }
-  @Roles('SUPER_ADMIN','ADMIN','FRONT_DESK')
+  @Roles('SUPER_ADMIN','ADMIN','FRONT_OFFICE', 'RECEPTIONIST')
   @Post('messages/send') message(@AuthUser() user: any, @Body() body: any) { return this.service.sendMessage(user.propertyId, body); }
-  @Roles('SUPER_ADMIN','ADMIN','FRONT_DESK')
+  @Roles('SUPER_ADMIN','ADMIN','FRONT_OFFICE', 'RECEPTIONIST')
   @Post('keycards/issue') issue(@AuthUser() user: any, @Body() body: any) { return this.service.issueKeycard(user.propertyId, body); }
-  @Roles('SUPER_ADMIN','ADMIN','FRONT_DESK')
+  @Roles('SUPER_ADMIN','ADMIN','FRONT_OFFICE', 'RECEPTIONIST')
   @Post('keycards/:id/revoke') revoke(@AuthUser() user: any, @Param('id') id: string) { return this.service.revokeKeycard(user.propertyId, id); }
   @Public()
   @Post('payments/:provider/webhook')
