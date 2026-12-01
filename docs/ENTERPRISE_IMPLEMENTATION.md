@@ -26,10 +26,10 @@ Added a tenant-scoped operations analytics endpoint and live report UI for occup
 ## Remaining delivery gates
 - Endpoint-by-endpoint role authorization and tenant isolation audit.
 - Replace all remaining placeholder reports with domain-specific queries and permission checks.
-- Complete Super Admin property lifecycle, subscriptions and support sessions.
-- Finish reservation lifecycle, guest CRM and front-desk operations.
-- Finish recipe-level deductions, suppliers, purchasing and reconciliation.
-- Complete finance ledger, cashier shifts and configurable taxes.
+- Add subscription plans, billing lifecycle and platform-level usage metering; these models are not present in the current schema.
+- Complete reservation modifications, cancellations, deposits, waitlists, group bookings and guest CRM workflows.
+- Finish recipe-level stock deductions, purchase approval workflows, supplier payment terms and stock reconciliation.
+- Complete immutable finance ledger, cashier shifts and configurable tax posting/reconciliation.
 - Add real OTA, payment, messaging, IoT and keycard adapters only with provider credentials/contracts.
 - Deployment runbooks, backups, monitoring and operational documentation.
 
