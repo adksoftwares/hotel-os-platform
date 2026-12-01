@@ -90,8 +90,26 @@ export class IntegrationService {
     const provider = String(body.provider || '').toLowerCase();
     const delivery = await this.prisma.messageDelivery.create({ data: { propertyId, provider, channel: String(body.channel || 'WHATSAPP').toUpperCase(), recipient: String(body.recipient).slice(0,160), template: String(body.template).slice(0,100), status: 'QUEUED' } });
     try {
-      const result = await this.request(provider, 'MESSAGING', propertyId, '/v1/messages', { to: body.recipient, channel: body.channel || 'WHATSAPP', template: body.template, variables: body.variables || {} });
-      return await this.prisma.messageDelivery.update({ where: { id: delivery.id }, data: { status: 'SENT', providerRef: String(result.id || result.messageId || ''), sentAt: new Date() } });
+      let result: any;
+      if (provider === 'whatsapp-cloud') {
+        const { config, baseUrl, token } = await this.integration(propertyId, provider, 'MESSAGING');
+        const phoneNumberId = String(config.accountId || '');
+        if (!phoneNumberId || !/^\\d{5,30}$/.test(phoneNumberId)) throw new ServiceUnavailableException('WhatsApp Cloud phone-number ID is not configured in the provider account ID field');
+        const version = String(config.apiVersion || 'v23.0');
+        if (!/^v\\d+\\.\\d+$/.test(version) || !baseUrl.includes('graph.facebook.com')) throw new ServiceUnavailableException('WhatsApp Cloud API base URL must use graph.facebook.com and a supported Graph API version');
+        const response = await fetch(`https://graph.facebook.com/${version}/${phoneNumberId}/messages`, {
+          method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+          body: JSON.stringify({ messaging_product: 'whatsapp', recipient_type: 'individual', to: body.recipient, type: 'template', template: { name: body.template, language: { code: body.language || 'en' }, ...(Array.isArray(body.components) ? { components: body.components } : {}) } }),
+          signal: AbortSignal.timeout(15000),
+        }).catch(() => { throw new BadGatewayException('WhatsApp Cloud API could not be reached'); });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new BadGatewayException('WhatsApp Cloud API rejected the message');
+        result = { id: data.messages?.[0]?.id };
+      } else {
+        result = await this.request(provider, 'MESSAGING', propertyId, '/v1/messages', { to: body.recipient, channel: body.channel || 'WHATSAPP', template: body.template, variables: body.variables || {} });
+      }
+      if (!result.id && !result.messageId) throw new BadGatewayException('Messaging provider did not return a message ID');
+      return await this.prisma.messageDelivery.update({ where: { id: delivery.id }, data: { status: 'SENT', providerRef: String(result.id || result.messageId), sentAt: new Date() } });
     } catch (error) {
       await this.prisma.messageDelivery.update({ where: { id: delivery.id }, data: { status: 'FAILED', error: 'Provider delivery failed' } });
       throw error;
