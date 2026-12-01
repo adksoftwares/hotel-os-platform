@@ -25,10 +25,31 @@ export default function Login() {
       const data=await response.json().catch(()=>({}));
       if(!response.ok) throw new Error(data.message || 'Invalid username/email or password.');
       if(typeof data.access_token!=='string' || !data.access_token || !data.user) throw new Error('Authentication service returned an invalid response.');
-      localStorage.setItem('access_token',data.access_token);
-      localStorage.setItem('user',JSON.stringify(data.user));
-      if(data.user.role==='WAITER') router.replace('/pos/waiter');
-      else if(data.user.role==='MAID' || data.user.role==='HOUSEKEEPING') router.replace('/rooms/housekeeper');
+      let accessToken = data.access_token;
+      let user = data.user;
+      const inviteToken = new URLSearchParams(window.location.search).get('inviteToken');
+      if (inviteToken) {
+        const accepted = await fetch(`${base}/organizations/invitations/accept`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json', Authorization: `Bearer ${accessToken}` },
+          body: JSON.stringify({ token: inviteToken }),
+        });
+        const invitation = await accepted.json().catch(() => ({}));
+        if (!accepted.ok) throw new Error(invitation.message || 'Unable to accept this invitation. The link may have expired or belong to another email address.');
+        accessToken = invitation.access_token || accessToken;
+        const membershipRole = invitation.membership?.role;
+        user = {
+          ...user,
+          propertyId: invitation.activeProperty?.id || user.propertyId,
+          organizationId: invitation.organizationId,
+          organizationRole: membershipRole,
+          role: membershipRole === 'GROUP_OWNER' || membershipRole === 'GROUP_ADMIN' ? 'ADMIN' : membershipRole === 'GROUP_MANAGER' ? 'MANAGER' : membershipRole === 'GROUP_VIEWER' ? 'GROUP_VIEWER' : user.role,
+        };
+      }
+      localStorage.setItem('access_token',accessToken);
+      localStorage.setItem('user',JSON.stringify(user));
+      if(user.role==='WAITER') router.replace('/pos/waiter');
+      else if(user.role==='MAID' || user.role==='HOUSEKEEPING') router.replace('/rooms/housekeeper');
       else router.replace('/');
     } catch(e) {
       setError(e instanceof Error ? e.message : 'Unable to authenticate. Please try again.');
