@@ -13,7 +13,7 @@ export class OrganizationsController {
     return this.organizations.onboard(user, body);
   }
 
-  @Roles('SUPER_ADMIN', 'ADMIN', 'MANAGER')
+  @Roles('SUPER_ADMIN', 'ADMIN', 'MANAGER', 'GROUP_VIEWER')
   @Get('current')
   current(@AuthUser() user: any) { return this.organizations.current(user); }
 
@@ -39,17 +39,17 @@ export class OrganizationsController {
     return this.organizations.removeMember(user, id);
   }
 
-  @Roles('SUPER_ADMIN', 'ADMIN', 'MANAGER')
+  @Roles('SUPER_ADMIN', 'ADMIN', 'MANAGER', 'GROUP_VIEWER')
   @Get('properties')
   properties(@AuthUser() user: any) { return this.organizations.properties(user); }
 
-  @Roles('SUPER_ADMIN', 'ADMIN', 'MANAGER')
+  @Roles('SUPER_ADMIN', 'ADMIN', 'MANAGER', 'GROUP_VIEWER')
   @Post('switch-property')
   switchProperty(@AuthUser() user: any, @Body() body: { propertyId: string }) {
     return this.organizations.switchProperty(user, body.propertyId);
   }
 
-  @Roles('SUPER_ADMIN', 'ADMIN', 'MANAGER')
+  @Roles('SUPER_ADMIN', 'ADMIN', 'MANAGER', 'GROUP_VIEWER', 'FRONT_OFFICE', 'RECEPTIONIST', 'RESERVATIONS', 'CASHIER', 'WAITER', 'MAID', 'HOUSEKEEPING', 'KITCHEN', 'CHEF', 'INVENTORY', 'MAINTENANCE', 'AUDITOR')
   @Post('invitations/accept')
   accept(@AuthUser() user: any, @Body() body: { token: string }) {
     return this.organizations.acceptInvitation(user, body.token);
