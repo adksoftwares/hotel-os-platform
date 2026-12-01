@@ -12,16 +12,16 @@ export class IntegrationController {
   @Post('platform/configure') platformConfigure(@Body() body: any) { return this.service.configure(null, body); }
   @Roles('SUPER_ADMIN','ADMIN')
   @Post('configure') configure(@AuthUser() user: any, @Body() body: any) { return this.service.configure(user.propertyId, body); }
-  @Roles('SUPER_ADMIN','ADMIN','MANAGER')
+  @Roles('ADMIN','MANAGER')
   @Get('ota/mappings')
   otaMappings(@AuthUser() user: any, @Query('provider') provider?: string) { return this.service.listOtaMappings(user.propertyId, provider); }
-  @Roles('SUPER_ADMIN','ADMIN')
+  @Roles('ADMIN')
   @Post('ota/mappings')
   saveOtaMapping(@AuthUser() user: any, @Body() body: any) { return this.service.saveOtaMapping(user.propertyId, body); }
-  @Roles('SUPER_ADMIN','ADMIN','MANAGER')
+  @Roles('ADMIN','MANAGER')
   @Post('ota/:provider/availability/preview')
   previewOtaAvailability(@AuthUser() user: any, @Param('provider') provider: string, @Body() body: any) { return this.service.previewOtaAvailability(user.propertyId, provider, body.from, body.to); }
-  @Roles('SUPER_ADMIN','ADMIN','MANAGER')
+  @Roles('ADMIN','MANAGER')
   @Get('ota/sync-history')
   otaSyncHistory(@AuthUser() user: any, @Query('provider') provider?: string) { return this.service.otaSyncHistory(user.propertyId, provider); }
   @Roles('SUPER_ADMIN','ADMIN')
