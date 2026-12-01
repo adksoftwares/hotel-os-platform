@@ -246,7 +246,7 @@ export default function StaffManagementPage() {
   const generateRandomPassword = () => {
     const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
     let rand = activeTab === 'ADMIN' ? 'Admin@' : activeTab === 'WAITER' ? 'Wait@' : 'Maid@';
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 10; i++) {
       rand += chars.charAt(Math.floor(Math.random() * chars.length));
     }
     setNewPassword(rand);
@@ -791,7 +791,7 @@ export default function StaffManagementPage() {
                       onClick={() => {
                         const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
                         let rand = formData.role === 'ADMIN' ? 'Admin@' : formData.role === 'WAITER' ? 'Wait@' : 'Maid@';
-                        for (let i = 0; i < 4; i++) {
+                        for (let i = 0; i < 10; i++) {
                           rand += chars.charAt(Math.floor(Math.random() * chars.length));
                         }
                         setFormData({ ...formData, password: rand });
@@ -1034,7 +1034,7 @@ export default function StaffManagementPage() {
                   <input
                     type={showPassText ? 'text' : 'password'}
                     required
-                    placeholder="Enter at least 6 characters"
+                    placeholder="Enter at least 12 characters"
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
                     className="hotel-input text-xs pr-8"
