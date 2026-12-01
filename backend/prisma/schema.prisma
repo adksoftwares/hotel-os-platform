@@ -41,6 +41,10 @@ model Property {
   id                 String              @id @default(uuid())
   name               String
   organizationId     String?
+  legalName          String?
+  countryCode        String?
+  locale             String              @default("en")
+  taxRegistrationNumber String?
   propertyCode       String              @unique
   address            String?
   city               String?
