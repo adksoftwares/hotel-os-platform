@@ -33,6 +33,10 @@ export class OrganizationsService {
     if (!['GROUP_OWNER', 'GROUP_ADMIN'].includes(role)) throw new ForbiddenException('Hotel-group owner or administrator permission required');
   }
 
+  private assertPropertyManager(role: string) {
+    if (!['GROUP_OWNER', 'GROUP_ADMIN', 'GROUP_MANAGER'].includes(role)) throw new ForbiddenException('Hotel-group manager permission required');
+  }
+
   async onboard(user: any, body: any) {
     if (!user?.propertyId || !['ADMIN', 'SUPER_ADMIN'].includes(user.role)) throw new ForbiddenException('A hotel administrator must onboard the hotel group');
     const name = String(body.name || '').trim();
@@ -230,7 +234,7 @@ export class OrganizationsService {
 
   async inviteProperty(user: any, targetPropertyId: string) {
     const ctx = await this.context(user);
-    this.assertManager(ctx.membership.role);
+    this.assertPropertyManager(ctx.membership.role);
     if (!targetPropertyId || targetPropertyId === ctx.property.id) throw new BadRequestException('Choose another hotel property');
     const property = await this.prisma.property.findUnique({ where: { id: targetPropertyId }, select: { id: true, name: true, organizationId: true, isActive: true } });
     if (!property?.isActive) throw new NotFoundException('Active target hotel not found');
@@ -283,7 +287,7 @@ export class OrganizationsService {
 
   async propertyInvitations(user: any) {
     const ctx = await this.context(user);
-    this.assertManager(ctx.membership.role);
+    this.assertPropertyManager(ctx.membership.role);
     return this.prisma.organizationPropertyInvitation.findMany({
       where: { organizationId: ctx.organizationId, acceptedAt: null, revokedAt: null, expiresAt: { gt: new Date() } },
       orderBy: { createdAt: 'desc' },
@@ -292,7 +296,7 @@ export class OrganizationsService {
 
   async revokePropertyInvitation(user: any, id: string) {
     const ctx = await this.context(user);
-    this.assertManager(ctx.membership.role);
+    this.assertPropertyManager(ctx.membership.role);
     const result = await this.prisma.organizationPropertyInvitation.updateMany({
       where: { id, organizationId: ctx.organizationId, acceptedAt: null, revokedAt: null },
       data: { revokedAt: new Date() },
