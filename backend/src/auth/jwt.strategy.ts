@@ -8,14 +8,8 @@ import { PrismaService } from '../prisma/prisma.service.js';
 export class JwtStrategy extends PassportStrategy(Strategy) {
   constructor(configService: ConfigService, private readonly prisma: PrismaService) {
     const secret = configService.getOrThrow<string>('JWT_SECRET');
-    if (secret.trim().length < 32) {
-      throw new Error('JWT_SECRET must contain at least 32 non-whitespace characters');
-    }
-    super({
-      jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
-      ignoreExpiration: false,
-      secretOrKey: secret,
-    });
+    if (secret.trim().length < 32) throw new Error('JWT_SECRET must contain at least 32 non-whitespace characters');
+    super({ jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(), ignoreExpiration: false, secretOrKey: secret });
   }
 
   async validate(payload: any) {
@@ -24,16 +18,41 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       where: { id: payload.sub },
       select: { id: true, email: true, role: true, propertyId: true, isActive: true },
     });
-    if (!account || !account.isActive || account.role !== payload.role || account.propertyId !== (payload.propertyId ?? null)) {
-      return null;
+    const accountRole = payload.accountRole || payload.role;
+    if (!account || !account.isActive || account.role !== accountRole) return null;
+    const activePropertyId = payload.propertyId ?? null;
+    let organizationRole: string | null = null;
+
+    if (activePropertyId !== account.propertyId) {
+      if (!activePropertyId || !payload.organizationId) return null;
+      const [property, membership] = await Promise.all([
+        this.prisma.property.findFirst({
+          where: { id: activePropertyId, organizationId: payload.organizationId, isActive: true },
+          select: { id: true },
+        }),
+        this.prisma.organizationMembership.findUnique({
+          where: { organizationId_userId: { organizationId: payload.organizationId, userId: account.id } },
+          select: { role: true, isActive: true },
+        }),
+      ]);
+      if (!property || !membership?.isActive || !['GROUP_OWNER', 'GROUP_ADMIN', 'GROUP_MANAGER', 'GROUP_VIEWER'].includes(membership.role)) return null;
+      organizationRole = membership.role;
+      const effectiveRole = membership.role === 'GROUP_OWNER' || membership.role === 'GROUP_ADMIN'
+        ? 'ADMIN' : membership.role === 'GROUP_MANAGER' ? 'MANAGER' : 'GROUP_VIEWER';
+      if (payload.role !== effectiveRole) return null;
+    } else {
+      if (activePropertyId) {
+        const property = await this.prisma.property.findUnique({ where: { id: activePropertyId }, select: { isActive: true } });
+        if (!property?.isActive) return null;
+      }
+      if (payload.role !== account.role) return null;
     }
-    if (account.propertyId) {
-      const property = await this.prisma.property.findUnique({
-        where: { id: account.propertyId },
-        select: { isActive: true },
-      });
-      if (!property?.isActive) return null;
-    }
-    return { id: account.id, email: account.email, role: account.role, propertyId: account.propertyId, isImpersonated: payload.isImpersonated === true, impersonatedBy: payload.impersonatedBy };
+
+    return {
+      id: account.id, email: account.email, role: payload.role, accountRole: account.role,
+      propertyId: activePropertyId, organizationId: payload.organizationId || null,
+      organizationRole: organizationRole || payload.organizationRole || null,
+      isImpersonated: payload.isImpersonated === true, impersonatedBy: payload.impersonatedBy,
+    };
   }
 }
