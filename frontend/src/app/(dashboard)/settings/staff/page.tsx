@@ -897,8 +897,8 @@ export default function StaffManagementPage() {
                   type="text"
                   placeholder="e.g. Grand ADK Hotel"
                   value={editFormData.property}
-                  onChange={(e) => setEditFormData({ ...editFormData, property: e.target.value })}
-                  className="hotel-input text-xs"
+                  readOnly
+                  className="hotel-input text-xs bg-slate-50"
                 />
               </div>
 
