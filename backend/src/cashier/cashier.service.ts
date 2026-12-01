@@ -1,0 +1,73 @@
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { Prisma, PaymentStatus } from '@prisma/client';
+import { randomUUID } from 'node:crypto';
+import { PrismaService } from '../prisma/prisma.service.js';
+
+@Injectable()
+export class CashierService {
+  constructor(private readonly prisma: PrismaService) {}
+  private decimal(value: unknown) {
+    const n = Number(value);
+    if (!Number.isFinite(n) || n < 0) throw new BadRequestException('Amount must be a non-negative number');
+    return new Prisma.Decimal(n.toFixed(2));
+  }
+  async current(propertyId: string, cashierId: string) {
+    return this.prisma.cashierShift.findFirst({ where: { propertyId, cashierId, status: 'OPEN' }, include: { transactions: { orderBy: { createdAt: 'desc' }, take: 100 } } });
+  }
+  async open(propertyId: string, cashierId: string, body: any) {
+    const existing = await this.current(propertyId, cashierId);
+    if (existing) throw new ConflictException('You already have an open cashier shift');
+    const openingFloat = this.decimal(body.openingFloat);
+    const count = await this.prisma.cashierShift.count({ where: { propertyId } });
+    return this.prisma.cashierShift.create({ data: {
+      propertyId, cashierId, shiftNumber: `CS-${new Date().toISOString().replace(/[-:.TZ]/g,'').slice(0,14)}-${count+1}`,
+      openingFloat, expectedCash: openingFloat, status: 'OPEN',
+    }});
+  }
+  async transact(propertyId: string, userId: string, body: any) {
+    const shift = await this.prisma.cashierShift.findFirst({ where: { id: body.shiftId, propertyId, status: 'OPEN' } });
+    if (!shift) throw new NotFoundException('Open cashier shift not found');
+    const amount = this.decimal(body.amount);
+    if (amount.lte(0)) throw new BadRequestException('Transaction amount must be greater than zero');
+    const type = String(body.type || '').toUpperCase();
+    const method = String(body.method || 'CASH').toUpperCase();
+    if (!['SALE','CASH_IN','CASH_OUT','REFUND'].includes(type)) throw new BadRequestException('Invalid cashier transaction type');
+    if (!['CASH','CARD','BANK_TRANSFER','OTHER'].includes(method)) throw new BadRequestException('Invalid payment method');
+    return this.prisma.$transaction(async tx => {
+      let paymentId: string | null = null;
+      if (type === 'SALE') {
+        if (!body.paymentId) throw new BadRequestException('A captured payment is required for a sale entry');
+        const payment = await tx.payment.findFirst({ where: { id: body.paymentId, propertyId, status: PaymentStatus.CAPTURED } });
+        if (!payment) throw new NotFoundException('Captured payment not found');
+        if (payment.amount.lt(amount)) throw new ConflictException('Cashier amount exceeds captured payment amount');
+        paymentId = payment.id;
+      }
+      const signed = ['CASH_IN','SALE'].includes(type) ? amount : amount.negated();
+      const nextCash = method === 'CASH' ? shift.expectedCash.add(signed) : shift.expectedCash;
+      if (nextCash.lt(0)) throw new ConflictException('Cash movement would make the drawer negative');
+      const txRecord = await tx.cashierTransaction.create({ data: {
+        shiftId: shift.id, propertyId, paymentId, type, method, amount,
+        reference: body.reference?.slice(0,120), notes: body.notes?.slice(0,500), createdBy: userId,
+      }});
+      if (method === 'CASH') await tx.cashierShift.update({ where: { id: shift.id }, data: { expectedCash: nextCash } });
+      await tx.auditLog.create({ data: { propertyId, userId, action: 'CASHIER_TRANSACTION', entity: 'CashierTransaction', entityId: txRecord.id, reason: body.notes || type, after: { type, method, amount: amount.toString() } } });
+      return txRecord;
+    }, { isolationLevel: 'Serializable' });
+  }
+  async close(propertyId: string, userId: string, body: any) {
+    const counted = this.decimal(body.countedCash);
+    const shift = await this.prisma.cashierShift.findFirst({ where: { id: body.shiftId, propertyId, status: 'OPEN' } });
+    if (!shift) throw new NotFoundException('Open cashier shift not found');
+    const variance = counted.sub(shift.expectedCash);
+    return this.prisma.$transaction(async tx => {
+      const closed = await tx.cashierShift.update({ where: { id: shift.id }, data: {
+        status: 'CLOSED', countedCash: counted, cashVariance: variance, closedAt: new Date(), closedBy: userId, notes: body.notes?.slice(0,1000),
+      }});
+      await tx.auditLog.create({ data: { propertyId, userId, action: 'CASHIER_SHIFT_CLOSED', entity: 'CashierShift', entityId: shift.id, reason: body.notes || 'Cash drawer reconciled', before: { expectedCash: shift.expectedCash.toString() }, after: { countedCash: counted.toString(), variance: variance.toString() } } });
+      return closed;
+    }, { isolationLevel: 'Serializable' });
+  }
+  async history(propertyId: string) {
+    return this.prisma.cashierShift.findMany({ where: { propertyId }, orderBy: { openedAt: 'desc' }, take: 100, include: { transactions: true } });
+  }
+}
