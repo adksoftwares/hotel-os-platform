@@ -49,6 +49,13 @@ model Property {
   MaintenanceIssue   MaintenanceIssue[]
   guestFeedback      GuestFeedback[]
   cashierShifts      CashierShift[]
+  cashierTransactions CashierTransaction[]
+  propertySubscriptions PropertySubscription[]
+  usageRecords        PlatformUsageRecord[]
+  providerIntegrations ProviderIntegration[]
+  otaReservationLinks OtaReservationLink[]
+  messageDeliveries   MessageDelivery[]
+  keycardCredentials  KeycardCredential[]
 }
 
 model User {
@@ -819,6 +826,7 @@ model CashierTransaction {
   createdBy      String
   createdAt      DateTime @default(now())
   shift          CashierShift @relation(fields: [shiftId], references: [id], onDelete: Cascade)
+  property       Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
   @@index([propertyId, createdAt])
 }
 
@@ -851,6 +859,7 @@ model PropertySubscription {
   cancelledAt        DateTime?
   externalCustomerId String?
   externalSubscriptionId String?
+  property           Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
   plan               SubscriptionPlan @relation(fields: [planId], references: [id])
   invoices           PlatformInvoice[]
   @@index([propertyId, status])
@@ -880,6 +889,7 @@ model PlatformUsageRecord {
   periodStart DateTime
   periodEnd   DateTime
   recordedAt  DateTime @default(now())
+  property    Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
   @@unique([propertyId, metric, periodStart, periodEnd])
 }
 
@@ -894,6 +904,7 @@ model ProviderIntegration {
   lastVerifiedAt DateTime?
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
+  property       Property? @relation(fields: [propertyId], references: [id], onDelete: Cascade)
   @@unique([propertyId, provider, category])
 }
 
@@ -922,6 +933,7 @@ model OtaReservationLink {
   externalStatus String?
   lastSyncedAt   DateTime?
   createdAt      DateTime @default(now())
+  property       Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
   @@unique([provider, externalId])
   @@index([propertyId, reservationId])
 }
@@ -938,6 +950,7 @@ model MessageDelivery {
   error         String?
   sentAt        DateTime?
   createdAt     DateTime @default(now())
+  property      Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
   @@index([propertyId, createdAt])
 }
 
@@ -952,5 +965,6 @@ model KeycardCredential {
   validUntil     DateTime
   revokedAt      DateTime?
   createdAt      DateTime @default(now())
+  property       Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
   @@index([propertyId, stayId])
 }
