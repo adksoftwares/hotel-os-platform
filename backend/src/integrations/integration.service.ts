@@ -133,6 +133,52 @@ export class IntegrationService {
     await this.request(card.provider, 'KEYCARD', propertyId, '/v1/keycards/revoke', { cardId: card.externalCardId, stayId: card.stayId });
     return this.prisma.keycardCredential.update({ where: { id }, data: { status: 'REVOKED', revokedAt: new Date() } });
   }
+
+  async listOtaMappings(propertyId: string, provider?: string) {
+    return this.prisma.otaRoomMapping.findMany({
+      where: { propertyId, ...(provider ? { provider } : {}) },
+      include: { roomType: { select: { id: true, name: true, basePrice: true } } },
+      orderBy: [{ provider: 'asc' }, { roomType: { name: 'asc' } }],
+    });
+  }
+  async saveOtaMapping(propertyId: string, body: any) {
+    const provider = String(body.provider || '').toLowerCase();
+    const roomTypeId = String(body.roomTypeId || '');
+    const externalPropertyId = String(body.externalPropertyId || '').trim();
+    const externalRoomId = String(body.externalRoomId || '').trim();
+    const externalRatePlanId = String(body.externalRatePlanId || '').trim();
+    if (!['booking-com','expedia'].includes(provider) || !roomTypeId || !externalPropertyId || !externalRoomId || !externalRatePlanId) throw new BadRequestException('Provider, room type, external property, room and rate-plan IDs are required');
+    const roomType = await this.prisma.roomType.findFirst({ where: { id: roomTypeId, propertyId } });
+    if (!roomType) throw new NotFoundException('Room type does not belong to this property');
+    return this.prisma.otaRoomMapping.upsert({
+      where: { propertyId_provider_roomTypeId: { propertyId, provider, roomTypeId } },
+      create: { propertyId, provider, roomTypeId, externalPropertyId, externalRoomId, externalRatePlanId },
+      update: { externalPropertyId, externalRoomId, externalRatePlanId, isActive: true },
+    });
+  }
+  async previewOtaAvailability(propertyId: string, provider: string, fromValue: string, toValue: string) {
+    provider = String(provider || '').toLowerCase();
+    const from = new Date(fromValue); const to = new Date(toValue);
+    if (!['booking-com','expedia'].includes(provider) || Number.isNaN(from.getTime()) || Number.isNaN(to.getTime()) || to <= from || to.getTime()-from.getTime() > 90*86400000) throw new BadRequestException('Choose Booking.com or Expedia and a valid date range up to 90 days');
+    from.setUTCHours(0,0,0,0); to.setUTCHours(0,0,0,0);
+    const mappings = await this.prisma.otaRoomMapping.findMany({ where: { propertyId, provider, isActive: true }, include: { roomType: { include: { rooms: { where: { operationalStatus: 'AVAILABLE' } } } } } });
+    if (!mappings.length) throw new BadRequestException('Create and activate OTA room/rate mappings before preparing availability');
+    const rows: any[] = [];
+    for (const mapping of mappings) {
+      for (let day = new Date(from); day < to; day.setUTCDate(day.getUTCDate()+1)) {
+        const next = new Date(day); next.setUTCDate(next.getUTCDate()+1);
+        const reservations = await this.prisma.reservation.count({ where: { propertyId, roomTypeId: mapping.roomTypeId, status: { in: ['CONFIRMED','CHECKED_IN'] }, expectedCheckIn: { lt: next }, expectedCheckOut: { gt: day } } });
+        const inventory = Math.max(0, mapping.roomType.rooms.length-reservations);
+        rows.push({ externalPropertyId: mapping.externalPropertyId, externalRoomId: mapping.externalRoomId, externalRatePlanId: mapping.externalRatePlanId, date: day.toISOString().slice(0,10), availableRooms: inventory, rate: Number(mapping.roomType.basePrice) });
+      }
+    }
+    const run = await this.prisma.otaSyncRun.create({ data: { propertyId, provider, syncType: 'AVAILABILITY_PREVIEW', status: 'AWAITING_VENDOR_CERTIFICATION', dateFrom: from, dateTo: to, requestCount: rows.length, details: { rows } } });
+    return { syncRunId: run.id, provider, status: run.status, rows, notice: 'Availability has been calculated and mapped, but not sent. Live channel push remains disabled until the vendor-specific certified adapter, account approval and property connection are configured.' };
+  }
+  async otaSyncHistory(propertyId: string, provider?: string) {
+    return this.prisma.otaSyncRun.findMany({ where: { propertyId, ...(provider ? { provider } : {}) }, orderBy: { createdAt: 'desc' }, take: 50, select: { id:true, provider:true, syncType:true, status:true, dateFrom:true, dateTo:true, requestCount:true, successCount:true, error:true, startedAt:true, completedAt:true, createdAt:true } });
+  }
+
   async otaWebhook(provider: string, signature: string, payload: any) {
     const secret = process.env[this.envKey(provider, 'WEBHOOK_SECRET')];
     if (!secret || !signature) throw new BadRequestException('Webhook signing secret or signature is missing');
