@@ -1,11 +1,13 @@
 import { Controller, Post, Body, NotImplementedException } from '@nestjs/common';
 import { BillingService } from './billing.service.js';
 import { AuthUser } from '../auth/decorators/auth-user.decorator.js';
+import { Roles } from '../auth/decorators/roles.decorator.js';
 
 @Controller('billing')
 export class BillingController {
   constructor(private billingService: BillingService) {}
 
+  @Roles('SUPER_ADMIN', 'ADMIN', 'CASHIER')
   @Post('process-payment')
   async processPayment(@AuthUser() user: any, @Body() body: any) {
     return this.billingService.processPayment(
@@ -19,6 +21,7 @@ export class BillingController {
     );
   }
 
+  @Roles('SUPER_ADMIN', 'ADMIN')
   @Post('refund')
   async processRefund(@AuthUser() user: any, @Body() body: any) {
     return this.billingService.processRefund(
@@ -30,6 +33,7 @@ export class BillingController {
     );
   }
 
+  @Roles('SUPER_ADMIN', 'ADMIN', 'CASHIER')
   @Post('intent')
   async createIntent(): Promise<never> {
     // A fabricated client secret is not a payment intent. Never tell clients
