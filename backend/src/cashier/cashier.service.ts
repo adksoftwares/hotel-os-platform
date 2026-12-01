@@ -18,10 +18,12 @@ export class CashierService {
     if (existing) throw new ConflictException('You already have an open cashier shift');
     const openingFloat = this.decimal(body.openingFloat);
     const count = await this.prisma.cashierShift.count({ where: { propertyId } });
-    return this.prisma.cashierShift.create({ data: {
+    const shift = await this.prisma.cashierShift.create({ data: {
       propertyId, cashierId, shiftNumber: `CS-${new Date().toISOString().replace(/[-:.TZ]/g,'').slice(0,14)}-${count+1}`,
       openingFloat, expectedCash: openingFloat, status: 'OPEN',
     }});
+    await this.prisma.auditLog.create({ data: { propertyId, userId: cashierId, action: 'CASHIER_SHIFT_OPENED', entity: 'CashierShift', entityId: shift.id, after: { openingFloat: openingFloat.toString(), shiftNumber: shift.shiftNumber }, reason: 'Cash drawer opened' } });
+    return shift;
   }
   async transact(propertyId: string, userId: string, body: any) {
     const shift = await this.prisma.cashierShift.findFirst({ where: { id: body.shiftId, propertyId, status: 'OPEN' } });
