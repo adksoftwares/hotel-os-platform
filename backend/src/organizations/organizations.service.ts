@@ -112,6 +112,10 @@ export class OrganizationsService {
       where: { organizationId_userId: { organizationId: ctx.organizationId, userId: existing.id } },
     });
     if (prior?.isActive) throw new ConflictException('This user is already an active member');
+    const pendingInvitation = await this.prisma.organizationInvitation.findFirst({
+      where: { organizationId: ctx.organizationId, invitedEmail: email, acceptedAt: null, revokedAt: null, expiresAt: { gt: new Date() } },
+    });
+    if (pendingInvitation) throw new ConflictException('A pending invitation already exists for this email');
     const rawToken = randomBytes(32).toString('base64url');
     const invitation = await this.prisma.organizationInvitation.create({ data: {
       organizationId: ctx.organizationId, invitedEmail: email, role,
@@ -222,6 +226,10 @@ export class OrganizationsService {
     const property = await this.prisma.property.findUnique({ where: { id: targetPropertyId }, select: { id: true, name: true, organizationId: true, isActive: true } });
     if (!property?.isActive) throw new NotFoundException('Active target hotel not found');
     if (property.organizationId) throw new ConflictException('This hotel already belongs to a hotel group');
+    const pendingInvitation = await this.prisma.organizationPropertyInvitation.findFirst({
+      where: { organizationId: ctx.organizationId, propertyId: property.id, acceptedAt: null, revokedAt: null, expiresAt: { gt: new Date() } },
+    });
+    if (pendingInvitation) throw new ConflictException('A pending invitation already exists for this hotel');
     const rawToken = randomBytes(32).toString('base64url');
     const invitation = await this.prisma.organizationPropertyInvitation.create({
       data: { organizationId: ctx.organizationId, propertyId: property.id, tokenHash: this.hash(rawToken), invitedByUserId: user.id, expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000) },
