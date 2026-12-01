@@ -73,7 +73,7 @@ export class AuthService {
 
   async createStaff(currentUser: any, dto: {
     firstName: string; lastName: string; phone?: string; email: string;
-    username: string; password: string; role?: string; propertyId?: string;
+    username: string; password: string; role?: string; property?: string; propertyId?: string;
   }) {
     if (!dto.firstName?.trim() || !dto.lastName?.trim() || !dto.email?.trim() ||
         !dto.username?.trim() || !dto.password || dto.password.length < 12) {
@@ -84,7 +84,12 @@ export class AuthService {
     if (role === 'SUPER_ADMIN' || role === 'ADMIN') {
       if (currentUser?.role !== 'SUPER_ADMIN') throw new ForbiddenException('Only Super Admin can provision administrator accounts');
     }
-    const propertyId = currentUser?.role === 'SUPER_ADMIN' ? (dto.propertyId || null) : currentUser?.propertyId;
+    let propertyId = currentUser?.role === 'SUPER_ADMIN' ? (dto.propertyId || null) : currentUser?.propertyId;
+    if (currentUser?.role === 'SUPER_ADMIN' && role === 'ADMIN' && !propertyId && dto.property?.trim()) {
+      const property = await this.prisma.property.findFirst({ where: { name: dto.property.trim() } });
+      propertyId = property?.id || null;
+    }
+    if (role === 'ADMIN' && !propertyId) throw new BadRequestException('Select a valid property for this administrator');
     if (currentUser?.role !== 'SUPER_ADMIN' && !propertyId) throw new ForbiddenException('A property-scoped account is required');
     if (currentUser?.role === 'SUPER_ADMIN' && propertyId) {
       const property = await this.prisma.property.findUnique({ where: { id: propertyId } });
