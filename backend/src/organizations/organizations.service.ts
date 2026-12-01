@@ -1,0 +1,202 @@
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { PrismaService } from '../prisma/prisma.service.js';
+
+const GROUP_ROLES = new Set(['GROUP_OWNER', 'GROUP_ADMIN', 'GROUP_MANAGER', 'GROUP_VIEWER']);
+const ASSIGNABLE_ROLES = new Set(['GROUP_ADMIN', 'GROUP_MANAGER', 'GROUP_VIEWER']);
+
+@Injectable()
+export class OrganizationsService {
+  constructor(private readonly prisma: PrismaService, private readonly jwt: JwtService) {}
+
+  private hash(token: string) { return createHash('sha256').update(token).digest('hex'); }
+
+  private async context(user: any) {
+    if (!user?.id) throw new ForbiddenException('Authenticated account required');
+    const propertyId = user.propertyId;
+    if (!propertyId) throw new ForbiddenException('Select a hotel property first');
+    const property = await this.prisma.property.findUnique({ where: { id: propertyId }, select: { id: true, name: true, organizationId: true, isActive: true } });
+    if (!property?.isActive || !property.organizationId) throw new NotFoundException('This hotel is not part of a hotel group');
+    const membership = await this.prisma.organizationMembership.findUnique({
+      where: { organizationId_userId: { organizationId: property.organizationId, userId: user.id } },
+    });
+    if (!membership?.isActive || !GROUP_ROLES.has(membership.role)) throw new ForbiddenException('Active hotel-group membership required');
+    return { property, organizationId: property.organizationId, membership };
+  }
+
+  private assertManager(role: string) {
+    if (!['GROUP_OWNER', 'GROUP_ADMIN'].includes(role)) throw new ForbiddenException('Hotel-group owner or administrator permission required');
+  }
+
+  async onboard(user: any, body: any) {
+    if (!user?.propertyId || !['ADMIN', 'SUPER_ADMIN'].includes(user.role)) throw new ForbiddenException('A hotel administrator must onboard the hotel group');
+    const name = String(body.name || '').trim();
+    if (name.length < 2 || name.length > 120) throw new BadRequestException('Organization name must contain 2–120 characters');
+    const property = await this.prisma.property.findUnique({ where: { id: user.propertyId } });
+    if (!property?.isActive) throw new NotFoundException('Active hotel property not found');
+    if (property.organizationId) throw new ConflictException('This property already belongs to a hotel group');
+    const slug = String(body.slug || name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')).toLowerCase();
+    if (!/^[a-z0-9](?:[a-z0-9-]{1,58}[a-z0-9])?$/.test(slug)) throw new BadRequestException('Organization slug must be 3–60 lowercase letters, numbers or hyphens');
+    const currency = String(body.defaultCurrency || 'USD').toUpperCase();
+    const countryCode = String(body.countryCode || property.countryCode || 'US').toUpperCase();
+    const timezone = String(body.defaultTimezone || property.timezone || 'UTC');
+    if (!/^[A-Z]{3}$/.test(currency) || !/^[A-Z]{2}$/.test(countryCode)) throw new BadRequestException('Use ISO 4217 currency and ISO 3166-1 alpha-2 country codes');
+    try {
+      const organization = await this.prisma.$transaction(async tx => {
+        const created = await tx.organization.create({ data: {
+          name, slug, legalName: body.legalName?.trim() || null,
+          billingEmail: body.billingEmail?.trim().toLowerCase() || null,
+          countryCode, defaultCurrency: currency, defaultTimezone: timezone,
+        }});
+        await tx.property.update({ where: { id: property.id }, data: { organizationId: created.id } });
+        await tx.organizationMembership.create({ data: { organizationId: created.id, userId: user.id, role: 'GROUP_OWNER' } });
+        return created;
+      });
+      const access_token = await this.jwt.signAsync({
+        sub: user.id, email: user.email, username: user.username, role: user.role,
+        propertyId: property.id, organizationId: organization.id, organizationRole: 'GROUP_OWNER',
+      }, { expiresIn: '8h' });
+      return { organization, activeProperty: { id: property.id, name: property.name }, access_token };
+    } catch (error: any) {
+      if (error?.code === 'P2002') throw new ConflictException('Organization slug is already in use');
+      throw error;
+    }
+  }
+
+  async current(user: any) {
+    const ctx = await this.context(user);
+    const organization = await this.prisma.organization.findUnique({
+      where: { id: ctx.organizationId },
+      include: { _count: { select: { properties: true, memberships: true } } },
+    });
+    return { organization, membership: ctx.membership, activeProperty: ctx.property };
+  }
+
+  async properties(user: any) {
+    const ctx = await this.context(user);
+    return this.prisma.property.findMany({
+      where: { organizationId: ctx.organizationId, isActive: true },
+      select: { id: true, name: true, propertyCode: true, country: true, countryCode: true, currency: true, timezone: true },
+      orderBy: { name: 'asc' },
+    });
+  }
+
+  async switchProperty(user: any, targetPropertyId: string) {
+    const ctx = await this.context(user);
+    if (!targetPropertyId) throw new BadRequestException('Target property is required');
+    const target = await this.prisma.property.findFirst({
+      where: { id: targetPropertyId, organizationId: ctx.organizationId, isActive: true },
+      select: { id: true, name: true, organizationId: true },
+    });
+    if (!target) throw new NotFoundException('Active property not found in your hotel group');
+    const token = await this.jwt.signAsync({
+      sub: user.id, email: user.email, username: user.username, role: user.role,
+      propertyId: target.id, organizationId: ctx.organizationId,
+      organizationRole: ctx.membership.role, propertyContextSwitched: true,
+    }, { expiresIn: '2h' });
+    return { access_token: token, activeProperty: { id: target.id, name: target.name }, expiresIn: 7200 };
+  }
+
+  async invite(user: any, body: any) {
+    const ctx = await this.context(user);
+    this.assertManager(ctx.membership.role);
+    const email = String(body.email || '').trim().toLowerCase();
+    const role = String(body.role || 'GROUP_MANAGER').toUpperCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new BadRequestException('A valid email address is required');
+    if (!ASSIGNABLE_ROLES.has(role)) throw new BadRequestException('Invitation role must be GROUP_ADMIN, GROUP_MANAGER or GROUP_VIEWER');
+    const existing = await this.prisma.user.findUnique({ where: { email }, select: { id: true } });
+    if (!existing) throw new NotFoundException('The invited person must first have a Hotel OS account');
+    const prior = await this.prisma.organizationMembership.findUnique({
+      where: { organizationId_userId: { organizationId: ctx.organizationId, userId: existing.id } },
+    });
+    if (prior?.isActive) throw new ConflictException('This user is already an active member');
+    const rawToken = randomBytes(32).toString('base64url');
+    const invitation = await this.prisma.organizationInvitation.create({ data: {
+      organizationId: ctx.organizationId, invitedEmail: email, role,
+      tokenHash: this.hash(rawToken), invitedByUserId: user.id,
+      expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+    }});
+    // The raw token is returned once for delivery through a configured secure channel.
+    return { id: invitation.id, email, role, expiresAt: invitation.expiresAt, invitationToken: rawToken, delivery: 'Send this one-time token through a verified invitation channel; it is not emailed automatically.' };
+  }
+
+  async invitations(user: any) {
+    const ctx = await this.context(user);
+    this.assertManager(ctx.membership.role);
+    return this.prisma.organizationInvitation.findMany({
+      where: { organizationId: ctx.organizationId, acceptedAt: null, revokedAt: null, expiresAt: { gt: new Date() } },
+      select: { id: true, invitedEmail: true, role: true, expiresAt: true, createdAt: true, invitedByUserId: true },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  async revokeInvitation(user: any, id: string) {
+    const ctx = await this.context(user);
+    this.assertManager(ctx.membership.role);
+    const result = await this.prisma.organizationInvitation.updateMany({
+      where: { id, organizationId: ctx.organizationId, acceptedAt: null, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
+    if (!result.count) throw new NotFoundException('Pending invitation not found');
+    return { success: true };
+  }
+
+  async acceptInvitation(user: any, rawToken: string) {
+    const token = String(rawToken || '').trim();
+    if (token.length < 32 || token.length > 200) throw new BadRequestException('A valid invitation token is required');
+    const invitation = await this.prisma.organizationInvitation.findUnique({ where: { tokenHash: this.hash(token) } });
+    if (!invitation || invitation.acceptedAt || invitation.revokedAt || invitation.expiresAt <= new Date()) throw new NotFoundException('Invitation is invalid, expired or already used');
+    if (String(user.email || '').toLowerCase() !== invitation.invitedEmail.toLowerCase()) throw new ForbiddenException('Sign in with the email address this invitation was sent to');
+    const membership = await this.prisma.$transaction(async tx => {
+      const current = await tx.organizationInvitation.findUnique({ where: { id: invitation.id } });
+      if (!current || current.acceptedAt || current.revokedAt || current.expiresAt <= new Date()) throw new ConflictException('Invitation is no longer available');
+      const member = await tx.organizationMembership.upsert({
+        where: { organizationId_userId: { organizationId: invitation.organizationId, userId: user.id } },
+        create: { organizationId: invitation.organizationId, userId: user.id, role: invitation.role, isActive: true },
+        update: { role: invitation.role, isActive: true },
+      });
+      await tx.organizationInvitation.update({ where: { id: invitation.id }, data: { acceptedAt: new Date() } });
+      return member;
+    }, { isolationLevel: 'Serializable' });
+    return { success: true, organizationId: invitation.organizationId, membership };
+  }
+
+  async members(user: any) {
+    const ctx = await this.context(user);
+    return this.prisma.organizationMembership.findMany({
+      where: { organizationId: ctx.organizationId },
+      include: { user: { select: { id: true, email: true, firstName: true, lastName: true, isActive: true, propertyId: true } } },
+      orderBy: { createdAt: 'asc' },
+    });
+  }
+
+  async updateMember(user: any, membershipId: string, body: any) {
+    const ctx = await this.context(user);
+    this.assertManager(ctx.membership.role);
+    const target = await this.prisma.organizationMembership.findFirst({ where: { id: membershipId, organizationId: ctx.organizationId } });
+    if (!target) throw new NotFoundException('Membership not found');
+    if (target.role === 'GROUP_OWNER') throw new ForbiddenException('Transfer group ownership explicitly before changing the owner membership');
+    if (target.userId === user.id && body.isActive === false) throw new ForbiddenException('You cannot deactivate your own membership');
+    const data: any = {};
+    if (body.role !== undefined) {
+      const role = String(body.role).toUpperCase();
+      if (!ASSIGNABLE_ROLES.has(role)) throw new BadRequestException('Unsupported group role');
+      if (ctx.membership.role !== 'GROUP_OWNER' && role === 'GROUP_ADMIN') throw new ForbiddenException('Only the group owner can appoint another group administrator');
+      data.role = role;
+    }
+    if (body.isActive !== undefined) data.isActive = Boolean(body.isActive);
+    if (!Object.keys(data).length) throw new BadRequestException('Provide a role or isActive change');
+    return this.prisma.organizationMembership.update({ where: { id: target.id }, data });
+  }
+
+  async removeMember(user: any, membershipId: string) {
+    const ctx = await this.context(user);
+    this.assertManager(ctx.membership.role);
+    const target = await this.prisma.organizationMembership.findFirst({ where: { id: membershipId, organizationId: ctx.organizationId } });
+    if (!target) throw new NotFoundException('Membership not found');
+    if (target.role === 'GROUP_OWNER' || target.userId === user.id) throw new ForbiddenException('Owner and self-removal require a separate ownership/leave workflow');
+    await this.prisma.organizationMembership.delete({ where: { id: target.id } });
+    return { success: true };
+  }
+}
