@@ -141,7 +141,8 @@ export class IntegrationService {
     const platformInvoiceId = String(payload.metadata?.platformInvoiceId || '');
     if (platformInvoiceId && ['PAYMENT.CAPTURED','PAYMENT_SUCCEEDED','SUCCEEDED','CAPTURED'].includes(eventType)) {
       const invoice = await this.prisma.platformInvoice.findUnique({ where: { id: platformInvoiceId } });
-      if (invoice && invoice.status !== 'PAID' && Number(payload.amount ?? invoice.total) >= Number(invoice.total) && String(payload.currency || invoice.currency).toUpperCase() === invoice.currency.toUpperCase()) {
+      const reportedInvoiceAmount = Number(payload.amount);
+      if (invoice && invoice.status !== 'PAID' && Number.isFinite(reportedInvoiceAmount) && reportedInvoiceAmount === Number(invoice.total) && String(payload.currency || '').toUpperCase() === invoice.currency.toUpperCase()) {
         await this.prisma.$transaction(async tx => {
           await tx.platformInvoice.update({ where: { id: invoice.id }, data: { status: 'PAID', paidAt: new Date(), providerRef: String(payload.paymentId || payload.id || invoice.providerRef || '') } });
           await tx.propertySubscription.update({ where: { id: invoice.subscriptionId }, data: { status: 'ACTIVE' } });
@@ -154,6 +155,8 @@ export class IntegrationService {
     if (!paymentId) return { accepted: true, eventId: event.id, processed: false, reason: 'No local payment reference was supplied' };
     const payment = await this.prisma.payment.findFirst({ where: { id: paymentId, method: `ONLINE:${provider}`, status: PaymentStatus.PENDING } });
     if (!payment) return { accepted: true, eventId: event.id, processed: false, reason: 'No matching pending payment' };
+    const reportedPaymentAmount = Number(payload.amount);
+    if (!Number.isFinite(reportedPaymentAmount) || reportedPaymentAmount !== Number(payment.amount) || String(payload.currency || '').toUpperCase() !== payment.currency.toUpperCase()) throw new BadRequestException('Provider payment amount or currency does not match the pending transaction');
     if (['PAYMENT.CAPTURED','PAYMENT_SUCCEEDED','SUCCEEDED','CAPTURED'].includes(eventType)) {
       await this.prisma.$transaction(async tx => {
         const fresh = await tx.payment.findFirst({ where: { id: payment.id, status: PaymentStatus.PENDING } });
