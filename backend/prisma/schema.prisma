@@ -7,9 +7,40 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+model Organization {
+  id              String                 @id @default(uuid())
+  name            String
+  slug            String                 @unique
+  legalName       String?
+  billingEmail    String?
+  countryCode     String                 @default("US")
+  defaultCurrency String                 @default("USD")
+  defaultTimezone String                 @default("UTC")
+  status          String                 @default("ACTIVE")
+  createdAt       DateTime               @default(now())
+  updatedAt       DateTime               @updatedAt
+  properties      Property[]
+  memberships     OrganizationMembership[]
+  @@index([status, createdAt])
+}
+
+model OrganizationMembership {
+  id             String       @id @default(uuid())
+  organizationId String
+  userId         String
+  role           String       @default("GROUP_ADMIN")
+  isActive       Boolean      @default(true)
+  createdAt      DateTime     @default(now())
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@unique([organizationId, userId])
+  @@index([userId, isActive])
+}
+
 model Property {
   id                 String              @id @default(uuid())
   name               String
+  organizationId     String?
   propertyCode       String              @unique
   address            String?
   city               String?
@@ -58,6 +89,8 @@ model Property {
   otaSyncRuns OtaSyncRun[]
   messageDeliveries   MessageDelivery[]
   keycardCredentials  KeycardCredential[]
+  organization        Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  @@index([organizationId, isActive])
 }
 
 model User {
@@ -76,6 +109,7 @@ model User {
   initiatedSessions  SupportSession[] @relation("SupportInitiator")
   terminatedSessions SupportSession[] @relation("SupportTerminator")
   property           Property?        @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  organizationMemberships OrganizationMembership[]
 }
 
 model SupportSession {
