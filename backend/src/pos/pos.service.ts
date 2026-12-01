@@ -168,7 +168,6 @@ export class PosService {
       for (const [stationId, orderItemIds] of Object.entries(kotsToCreate)) {
         const kot = await tx.kOT.create({
           data: {
-            propertyId,
             orderId: order.id,
             kitchenStationId: stationId,
             status: KOTStatus.PENDING
