@@ -1,225 +1,57 @@
 "use client";
-import React, { useState } from 'react';
+
+import { FormEvent, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { 
-  Building2, Lock, User, AlertCircle, ArrowRight, 
-  Eye, EyeOff
-} from 'lucide-react';
-import { loadStaffAccounts, StaffAccount } from '@/lib/staffStorage';
+import { AlertCircle, ArrowRight, Building2, Eye, EyeOff, Lock, User } from 'lucide-react';
 
 export default function Login() {
-  const [identifier, setIdentifier] = useState('');
-  const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
-  const [error, setError] = useState('');
-  const [loading, setLoading] = useState(false);
   const router = useRouter();
+  const [identifier,setIdentifier] = useState('');
+  const [password,setPassword] = useState('');
+  const [showPassword,setShowPassword] = useState(false);
+  const [error,setError] = useState('');
+  const [loading,setLoading] = useState(false);
 
-  const handleLogin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError('');
-    setLoading(true);
-
-    const inputClean = identifier.trim().toLowerCase();
-
-    // 1. First, check registered local staff accounts (Waiters, Maids, Admins, Super Admin)
+  const handleLogin = async (event:FormEvent<HTMLFormElement>) => {
+    event.preventDefault(); setError(''); setLoading(true);
     try {
-      const staffList = loadStaffAccounts();
-      const matchedStaff = staffList.find(
-        (s) =>
-          s.username.toLowerCase() === inputClean ||
-          s.email.toLowerCase() === inputClean
-      );
-
-      if (matchedStaff) {
-        if (!matchedStaff.isActive) {
-          setError('This staff workstation account is currently suspended. Please contact Hotel Administrator.');
-          setLoading(false);
-          return;
-        }
-
-        if (matchedStaff.password !== password) {
-          setError('Incorrect security password. Please re-enter or ask Admin to reset.');
-          setLoading(false);
-          return;
-        }
-
-        // Successfully authenticated staff member!
-        // Create standard-format JWT payload so all guards validate cleanly:
-        const header = btoa(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
-        const exp = Math.floor(Date.now() / 1000) + (7 * 24 * 60 * 60); // 7 days
-        const payload = btoa(JSON.stringify({
-          sub: matchedStaff.id,
-          email: matchedStaff.email,
-          username: matchedStaff.username,
-          role: matchedStaff.role,
-          propertyId: '65b4a7e7-48e5-46a6-8a56-8d88cb34fea8',
-          exp,
-        }));
-        const signature = btoa(`sig-${matchedStaff.id}-${Date.now()}`);
-        let token = `${header}.${payload}.${signature}`;
-
-        // Attempt to upgrade to real backend NestJS JWT if server is responding
-        try {
-          const apiBaseUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
-          const backendRes = await fetch(`${apiBaseUrl.replace(/\/$/, '')}/auth/login`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ email: matchedStaff.email, password }),
-          });
-          if (backendRes.ok) {
-            const backendData = await backendRes.json();
-            if (backendData.access_token) {
-              token = backendData.access_token;
-            }
-          }
-        } catch (_) {}
-
-        localStorage.setItem('access_token', token);
-        localStorage.setItem(
-          'user',
-          JSON.stringify({
-            id: matchedStaff.id,
-            name: `${matchedStaff.firstName} ${matchedStaff.lastName}`,
-            email: matchedStaff.email,
-            username: matchedStaff.username,
-            role: matchedStaff.role,
-            phone: matchedStaff.phone,
-          })
-        );
-
-        // Role-based directional routing
-        if (matchedStaff.role === 'WAITER') {
-          router.push('/pos/waiter');
-        } else if (matchedStaff.role === 'MAID') {
-          router.push('/rooms/housekeeper');
-        } else {
-          router.push('/');
-        }
-        return;
-      }
-    } catch (_) {}
-
-    // 2. If not found in staff accounts, try backend API
-    try {
-      const apiBaseUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
-
-      const res = await fetch(`${apiBaseUrl.replace(/\/$/, '')}/auth/login`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: identifier, password }),
+      const base=(process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001').replace(/\/$/,'');
+      const response=await fetch(`${base}/auth/login`,{
+        method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},
+        body:JSON.stringify({email:identifier.trim(),password}),
       });
-
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        setError(data.message || 'Invalid username/email or password. Please verify credentials.');
-        return;
-      }
-
-      const data = await res.json();
-      if (typeof data.access_token !== 'string' || !data.access_token || !data.user) {
-        setError('The authentication service returned an invalid response.');
-        return;
-      }
-
-      localStorage.setItem('access_token', data.access_token);
-      localStorage.setItem('user', JSON.stringify(data.user));
-
-      if (data.user?.role === 'WAITER') {
-        router.push('/pos/waiter');
-      } else if (data.user?.role === 'MAID' || data.user?.role === 'HOUSEKEEPING') {
-        router.push('/rooms/housekeeper');
-      } else {
-        router.push('/');
-      }
-    } catch {
-      setError('Unable to authenticate with server. For staff accounts, verify username and password.');
-    } finally {
-      setLoading(false);
-    }
+      const data=await response.json().catch(()=>({}));
+      if(!response.ok) throw new Error(data.message || 'Invalid username/email or password.');
+      if(typeof data.access_token!=='string' || !data.access_token || !data.user) throw new Error('Authentication service returned an invalid response.');
+      localStorage.setItem('access_token',data.access_token);
+      localStorage.setItem('user',JSON.stringify(data.user));
+      if(data.user.role==='WAITER') router.replace('/pos/waiter');
+      else if(data.user.role==='MAID' || data.user.role==='HOUSEKEEPING') router.replace('/rooms/housekeeper');
+      else router.replace('/');
+    } catch(e) {
+      setError(e instanceof Error ? e.message : 'Unable to authenticate. Please try again.');
+    } finally { setLoading(false); }
   };
 
-  return (
-    <div className="min-h-screen flex items-center justify-center bg-slate-100 p-4 select-none">
-      <div className="w-full max-w-md bg-white rounded-3xl shadow-xl border border-slate-200/90 overflow-hidden">
-        <div className="p-7 bg-slate-900 text-white text-center border-b border-slate-800">
-          <div className="w-12 h-12 mx-auto mb-3 rounded-2xl bg-emerald-600 text-white flex items-center justify-center font-bold shadow-md">
-            <Building2 className="w-6 h-6" />
-          </div>
-          <h1 className="text-xl font-bold tracking-tight">ADK Hotel OS</h1>
-          <p className="text-xs text-slate-400 mt-0.5">Hospitality Enterprise Workstation</p>
-        </div>
-
-        <form onSubmit={handleLogin} className="p-7 space-y-4">
-          <div>
-            <h2 className="text-base font-bold text-slate-900">Workstation Login</h2>
-            <p className="text-xs text-slate-500 mt-0.5">Sign in to your shift with your individual credentials</p>
-          </div>
-
-          {error && (
-            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-start gap-2" role="alert">
-              <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-              <span className="flex-1 font-medium">{error}</span>
-            </div>
-          )}
-
-          <div className="hotel-field">
-            <label htmlFor="identifier" className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
-              <User className="w-3.5 h-3.5 text-slate-400" />
-              <span>Username or Email Address</span>
-            </label>
-            <input
-              id="identifier"
-              type="text"
-              autoComplete="username"
-              value={identifier}
-              onChange={(e) => setIdentifier(e.target.value)}
-              className="hotel-input text-xs"
-              placeholder="e.g. superadmin or admin"
-              required
-            />
-          </div>
-
-          <div className="hotel-field">
-            <label htmlFor="password" className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
-              <Lock className="w-3.5 h-3.5 text-slate-400" />
-              <span>Workstation Password</span>
-            </label>
-            <div className="relative">
-              <input
-                id="password"
-                type={showPassword ? 'text' : 'password'}
-                autoComplete="current-password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="hotel-input text-xs pr-10"
-                placeholder="Enter password"
-                required
-              />
-              <button
-                type="button"
-                onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 focus:outline-none p-1 transition-colors"
-                title={showPassword ? 'Hide password' : 'Show password'}
-                aria-label={showPassword ? 'Hide password' : 'Show password'}
-              >
-                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-              </button>
-            </div>
-          </div>
-
-          <div className="pt-2">
-            <button
-              type="submit"
-              disabled={loading}
-              className="hotel-button hotel-button-emerald w-full justify-center text-xs font-bold py-2.5 rounded-xl shadow-sm cursor-pointer"
-            >
-              <span>{loading ? 'Authenticating...' : 'Sign In to Shift'}</span>
-              <ArrowRight className="w-4 h-4" />
-            </button>
-          </div>
-        </form>
-      </div>
+  return <main className="flex min-h-screen items-center justify-center bg-slate-100 p-4">
+    <div className="w-full max-w-md overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-xl">
+      <header className="border-b border-slate-800 bg-slate-900 p-7 text-center text-white">
+        <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-600"><Building2 className="h-6 w-6"/></div>
+        <h1 className="text-xl font-bold tracking-tight">ADK Hotel OS</h1>
+        <p className="mt-1 text-xs text-slate-400">Hospitality Enterprise Workstation</p>
+      </header>
+      <form onSubmit={handleLogin} className="space-y-5 p-7">
+        <div><h2 className="text-base font-bold text-slate-900">Secure workstation login</h2><p className="mt-1 text-xs text-slate-500">Use the account issued by your hotel administrator.</p></div>
+        {error && <div role="alert" className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800"><AlertCircle className="mt-0.5 h-4 w-4 shrink-0"/><span>{error}</span></div>}
+        <label className="block text-xs font-semibold text-slate-700">Username or email
+          <span className="mt-1 flex items-center gap-2 rounded-xl border border-slate-300 px-3 focus-within:ring-2 focus-within:ring-emerald-500"><User className="h-4 w-4 text-slate-400"/><input required autoComplete="username" value={identifier} onChange={e=>setIdentifier(e.target.value)} className="min-w-0 flex-1 py-3 text-sm outline-none" placeholder="Your username or email"/></span>
+        </label>
+        <label className="block text-xs font-semibold text-slate-700">Password
+          <span className="mt-1 flex items-center gap-2 rounded-xl border border-slate-300 px-3 focus-within:ring-2 focus-within:ring-emerald-500"><Lock className="h-4 w-4 text-slate-400"/><input required autoComplete="current-password" type={showPassword?'text':'password'} value={password} onChange={e=>setPassword(e.target.value)} className="min-w-0 flex-1 py-3 text-sm outline-none" placeholder="Enter your password"/><button type="button" onClick={()=>setShowPassword(v=>!v)} aria-label={showPassword?'Hide password':'Show password'}>{showPassword?<EyeOff className="h-4 w-4"/>:<Eye className="h-4 w-4"/>}</button></span>
+        </label>
+        <button disabled={loading} className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-700 px-4 py-3 text-sm font-bold text-white hover:bg-emerald-800 disabled:opacity-50">{loading?'Authenticating…':'Sign in'}<ArrowRight className="h-4 w-4"/></button>
+        <p className="text-center text-[11px] text-slate-400">Authentication is verified by the hotel server. Offline or demo credentials are not accepted.</p>
+      </form>
     </div>
-  );
+  </main>;
 }
