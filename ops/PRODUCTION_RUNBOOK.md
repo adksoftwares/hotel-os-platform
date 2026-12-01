@@ -1,0 +1,40 @@
+# ADK Hotel OS production operations
+
+## Deployment topology
+- Put a managed TLS reverse proxy/load balancer in front of the frontend and API.
+- Expose only the frontend publicly. Route the configured API hostname to the backend.
+- Keep PostgreSQL on the private Docker network; never publish port 5432.
+- Use a managed secrets store for JWT, database and provider credentials. Do not commit populated environment files.
+- Deploy with: `docker compose --env-file .env.production -f docker-compose.production.yml up -d --build`.
+
+## First deployment
+1. Provision persistent encrypted storage or managed PostgreSQL with point-in-time recovery.
+2. Create a unique production database user and strong password; restrict access to the backend.
+3. Configure database, JWT, browser origin and public API URL.
+4. Deploy; the backend runs `prisma migrate deploy` before starting.
+5. Verify `/health` and `/health/ready`; readiness checks PostgreSQL connectivity.
+6. Create the first Super Admin using an approved bootstrap procedure. Do not enable public staff registration.
+7. Configure provider endpoints and inject each provider token/webhook secret into the backend secret manager.
+8. Register webhook URLs with vendors and validate signature format against their official documentation before production traffic.
+
+## Backups and recovery
+- Schedule `ops/backup-postgres.sh` daily from a secured host or backup runner; store copies off-host.
+- Set a separate `BACKUP_ENCRYPTION_KEY`; never store it beside the database.
+- Retain daily backups for at least 30 days, plus monthly copies according to legal obligations.
+- Enable PostgreSQL point-in-time recovery/WAL archiving where available.
+- Perform isolated restore drills quarterly. A successful dump is not a verified recovery.
+- Alert on missed runs, unexpected file size, stale backups and failed off-host replication.
+
+## Monitoring and incident response
+- Container health checks cover API-to-database readiness; alert on unhealthy/restarting containers.
+- Collect application stdout/stderr centrally; redact credentials, tokens, payment data and guest PII.
+- Alert on 5xx rate, latency, login failures, webhook signature failures, payment failures, database saturation, disk use and backup age.
+- Keep trace IDs from API responses for incident investigation. Avoid logging full request bodies.
+- Rotate JWT/provider secrets after compromise; revoke sessions and disable affected integrations.
+- Document TLS renewal, DNS and rollback procedures with the hosting provider.
+
+## Provider adapter contract
+The repository includes generic HTTPS adapter routes and signed webhook processing. It is not a vendor-certified connector. Each vendor still requires an agreed payload/API contract, live credentials, webhook signature details, retries, idempotency, sandbox verification and merchant approval. Do not activate placeholder credentials.
+
+## Release gates
+This branch was intentionally not built or tested per the project owner's instruction. Before production, run Prisma migration validation, typecheck/build, unit/integration/e2e tests, dependency/container scans, restore drills, security review and a staging pilot. Provision a real TLS reverse proxy, scheduled backup runner and monitoring/alert destinations; a repository commit cannot provision those external services.
