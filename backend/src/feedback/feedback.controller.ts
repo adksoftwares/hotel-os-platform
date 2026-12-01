@@ -12,5 +12,5 @@ export class FeedbackController {
   @Roles('SUPER_ADMIN','ADMIN','MANAGER')
   @Patch(':id/respond') respond(@AuthUser() user: any, @Param('id') id: string, @Body() body: any) { return this.service.respond(user.propertyId, user.id, id, body); }
   @Roles('SUPER_ADMIN','ADMIN','MANAGER')
-  @Patch(':id/moderate') moderate(@AuthUser() user: any, @Param('id') id: string, @Body() body: any) { return this.service.moderate(user.propertyId, id, body); }
+  @Patch(':id/moderate') moderate(@AuthUser() user: any, @Param('id') id: string, @Body() body: any) { return this.service.moderate(user.propertyId, user.id, id, body); }
 }
