@@ -13,5 +13,10 @@ if [ -n "${BACKUP_ENCRYPTION_KEY:-}" ]; then
   OUT="$OUT.enc"
 fi
 sha256sum "$OUT" > "$OUT.sha256"
+if [ -n "${BACKUP_S3_BUCKET:-}" ]; then
+  command -v aws >/dev/null 2>&1 || { echo "AWS CLI is required when BACKUP_S3_BUCKET is set" >&2; exit 1; }
+  aws s3 cp "$OUT" "s3://$BACKUP_S3_BUCKET/${BACKUP_S3_PREFIX:-hotel-os}/$(basename "$OUT")" --sse AES256
+  aws s3 cp "$OUT.sha256" "s3://$BACKUP_S3_BUCKET/${BACKUP_S3_PREFIX:-hotel-os}/$(basename "$OUT").sha256" --sse AES256
+fi
 find "$BACKUP_DIR" -type f -mtime +"$BACKUP_RETENTION_DAYS" -delete
 echo "Backup completed: $(basename "$OUT")"
