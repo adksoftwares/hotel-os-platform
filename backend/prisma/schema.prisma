@@ -242,6 +242,8 @@ model Reservation {
   roomType         RoomType          @relation(fields: [roomTypeId], references: [id])
   room             Room?             @relation(fields: [roomId], references: [id])
   stays            Stay[]
+  feedback         GuestFeedback[]
+  otaLinks         OtaReservationLink[]
   @@index([propertyId])
   @@index([propertyId, createdAt])
   @@index([roomId])
@@ -264,6 +266,8 @@ model Stay {
   reservation      Reservation          @relation(fields: [reservationId], references: [id])
   room             Room                 @relation(fields: [roomId], references: [id])
   assignments      StayRoomAssignment[]
+  feedback         GuestFeedback[]
+  keycards         KeycardCredential[]
 }
 
 model StayRoomAssignment {
@@ -508,6 +512,7 @@ model Payment {
   invoice          Invoice?      @relation(fields: [invoiceId], references: [id])
   property         Property      @relation(fields: [propertyId], references: [id], onDelete: Cascade)
   refunds          Refund[]
+  cashierTransactions CashierTransaction[]
   @@index([propertyId])
 }
 
@@ -789,6 +794,8 @@ model GuestFeedback {
   updatedAt   DateTime @updatedAt
   property    Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
   guest       Guest?   @relation(fields: [guestId], references: [id], onDelete: SetNull)
+  stay        Stay?    @relation(fields: [stayId], references: [id], onDelete: SetNull)
+  reservation Reservation? @relation(fields: [reservationId], references: [id], onDelete: SetNull)
   @@index([propertyId, createdAt])
   @@index([propertyId, status])
 }
@@ -826,6 +833,7 @@ model CashierTransaction {
   createdBy      String
   createdAt      DateTime @default(now())
   shift          CashierShift @relation(fields: [shiftId], references: [id], onDelete: Cascade)
+  payment        Payment? @relation(fields: [paymentId], references: [id], onDelete: SetNull)
   property       Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
   @@index([propertyId, createdAt])
 }
@@ -934,6 +942,7 @@ model OtaReservationLink {
   lastSyncedAt   DateTime?
   createdAt      DateTime @default(now())
   property       Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  reservation    Reservation @relation(fields: [reservationId], references: [id], onDelete: Cascade)
   @@unique([provider, externalId])
   @@index([propertyId, reservationId])
 }
@@ -966,5 +975,6 @@ model KeycardCredential {
   revokedAt      DateTime?
   createdAt      DateTime @default(now())
   property       Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  stay           Stay @relation(fields: [stayId], references: [id], onDelete: Cascade)
   @@index([propertyId, stayId])
 }
