@@ -17,6 +17,8 @@ export class FeedbackService {
     const rating = Number(body.rating);
     if (!Number.isInteger(rating) || rating < 1 || rating > 5) throw new BadRequestException('Rating must be from 1 to 5');
     if (!body.comment?.trim() && !body.title?.trim()) throw new BadRequestException('A title or comment is required');
+    if (body.stayId && !await this.prisma.stay.findFirst({ where: { id: body.stayId, propertyId } })) throw new NotFoundException('Stay not found in this property');
+    if (body.reservationId && !await this.prisma.reservation.findFirst({ where: { id: body.reservationId, propertyId } })) throw new NotFoundException('Reservation not found in this property');
     if (body.guestId) {
       const guest = await this.prisma.guest.findFirst({ where: { id: body.guestId, propertyId } });
       if (!guest) throw new NotFoundException('Guest not found in this property');
