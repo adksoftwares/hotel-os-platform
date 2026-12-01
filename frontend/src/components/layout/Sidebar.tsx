@@ -1,11 +1,11 @@
 "use client";
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { 
   LayoutDashboard, Key, CalendarCheck, BedDouble, 
   Utensils, ChefHat, Package, Wrench, 
-  BarChart3, Settings, Building2, List, Users
+  BarChart3, Settings, Building2, List, Users, Crown
 } from 'lucide-react';
 
 interface NavGroup {
@@ -55,6 +55,14 @@ const navGroups: NavGroup[] = [
 
 export function Sidebar() {
   const pathname = usePathname();
+  const [isSuperAdmin, setIsSuperAdmin] = useState(false);
+
+  useEffect(() => {
+    try {
+      const user = JSON.parse(localStorage.getItem('user') || '{}');
+      setIsSuperAdmin(user.role === 'SUPER_ADMIN');
+    } catch { setIsSuperAdmin(false); }
+  }, []);
 
   const isActive = (path: string) => {
     if (path === '/') return pathname === '/';
@@ -82,6 +90,19 @@ export function Sidebar() {
 
       {/* Navigation Links Grouped by Department */}
       <nav aria-label="Main Navigation" className="flex-1 overflow-y-auto py-4 px-3 space-y-6">
+        {isSuperAdmin && (
+          <div className="space-y-1">
+            <h3 className="px-3 text-[10px] font-bold text-slate-400 uppercase tracking-wider">PLATFORM</h3>
+            <ul className="mt-1 space-y-0.5">
+              <li>
+                <Link href="/super-admin" aria-current={pathname.startsWith('/super-admin') ? 'page' : undefined}
+                  className={`flex items-center gap-2.5 rounded-md px-3 py-2 text-xs font-medium transition-all ${pathname.startsWith('/super-admin') ? 'border-l-2 border-emerald-500 bg-slate-800 pl-2.5 text-white' : 'text-slate-300 hover:bg-slate-800/60 hover:text-white'}`}>
+                  <Crown className="h-4 w-4 text-amber-400" /><span>Super Admin Control</span>
+                </Link>
+              </li>
+            </ul>
+          </div>
+        )}
         {navGroups.map((group) => (
           <div key={group.label} className="space-y-1">
             <h3 className="px-3 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
