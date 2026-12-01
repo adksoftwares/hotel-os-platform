@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { WebsocketGateway } from '../realtime/websocket/realtime/websocket.gateway.js';
 import { KOTStatus } from '@prisma/client';
@@ -22,42 +22,42 @@ export class KitchenService {
   }
 
   async updateKotStatus(propertyId: string, kotId: string, status: KOTStatus, userId: string) {
-    const kot = await this.prisma.kOT.findFirst({
-      where: { 
-        id: kotId,
-        order: { propertyId } // Ensure it belongs to the property
-      },
-      include: { items: true }
-    });
-    
-    if (!kot) throw new NotFoundException('KOT not found');
+    const transitions: Record<KOTStatus, KOTStatus[]> = {
+      PENDING: ['PREPARING', 'CANCELLED'],
+      PREPARING: ['READY', 'CANCELLED'],
+      READY: ['SERVED'],
+      SERVED: [],
+      CANCELLED: [],
+    };
 
-    const updatedKot = await this.prisma.kOT.update({
-      where: { id: kotId },
-      data: { status }
-    });
-
-    // Broadcast to KDS and POS
-    this.wsGateway.broadcastToProperty(propertyId, 'KOT_UPDATED', {
-      kotId: updatedKot.id,
-      status: updatedKot.status,
-      timestamp: new Date()
-    });
-
-    // Audit log
-    await this.prisma.auditLog.create({
-      data: {
-        propertyId,
-        userId,
-        action: 'UPDATE_KOT_STATUS',
-        entity: 'KOT',
-        entityId: kotId,
-        after: JSON.stringify({ status }),
-        reason: 'Kitchen staff updated status',
-        timestamp: new Date()
+    const updatedKot = await this.prisma.$transaction(async tx => {
+      const kot = await tx.kOT.findFirst({
+        where: { id: kotId, order: { propertyId } },
+      });
+      if (!kot) throw new NotFoundException('KOT not found');
+      if (!transitions[kot.status].includes(status)) {
+        throw new ConflictException(`Invalid kitchen transition: ${kot.status} → ${status}`);
       }
-    });
+      const update = await tx.kOT.updateMany({
+        where: { id: kotId, status: kot.status, order: { propertyId } },
+        data: { status },
+      });
+      if (update.count !== 1) throw new ConflictException('Kitchen ticket changed; refresh and try again');
 
+      await tx.auditLog.create({
+        data: {
+          propertyId, userId, action: 'UPDATE_KOT_STATUS',
+          entity: 'KOT', entityId: kotId,
+          before: { status: kot.status }, after: { status },
+          reason: 'Kitchen staff updated status', timestamp: new Date(),
+        },
+      });
+      return tx.kOT.findUnique({ where: { id: kotId } });
+    }, { isolationLevel: 'Serializable' });
+
+    this.wsGateway.broadcastToProperty(propertyId, 'KOT_UPDATED', {
+      kotId: updatedKot!.id, status: updatedKot!.status, timestamp: new Date(),
+    });
     return updatedKot;
   }
 }
