@@ -102,17 +102,30 @@ services:
     volumes:
       - ./ops/monitoring/blackbox.yml:/etc/blackbox/blackbox.yml:ro
     networks: [hotel_edge]
+  alertmanager-config:
+    build:
+      context: ./ops/monitoring
+      dockerfile: Dockerfile.config-init
+    profiles: ["monitoring"]
+    restart: "no"
+    environment:
+      ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:?Set ALERT_WEBHOOK_URL for monitoring alerts}
+    command: ["/bin/sh", "-c", "envsubst '\u0024{ALERT_WEBHOOK_URL}' < /templates/alertmanager.yml > /config/alertmanager.yml"]
+    volumes:
+      - ./ops/monitoring/alertmanager.yml:/templates/alertmanager.yml:ro
+      - hotel_alertmanager_config:/config
   alertmanager:
     image: prom/alertmanager:v0.28.1
     profiles: ["monitoring"]
     restart: unless-stopped
-    command: ["--config.file=/etc/alertmanager/alertmanager.yml", "--config.expand-env"]
-    environment:
-      ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:?Set ALERT_WEBHOOK_URL for monitoring alerts}
+    command: ["--config.file=/etc/alertmanager/alertmanager.yml"]
     volumes:
-      - ./ops/monitoring/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - hotel_alertmanager_config:/etc/alertmanager:ro
       - hotel_alertmanager_data:/alertmanager
     ports: ["127.0.0.1:9093:9093"]
+    depends_on:
+      alertmanager-config:
+        condition: service_completed_successfully
     networks: [hotel_edge]
   grafana:
     image: grafana/grafana:11.6.0
@@ -154,6 +167,7 @@ volumes:
   hotel_prometheus_data:
   hotel_grafana_data:
   hotel_alertmanager_data:
+  hotel_alertmanager_config:
 networks:
   hotel_private:
     internal: true
