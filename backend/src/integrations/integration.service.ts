@@ -48,6 +48,18 @@ export class IntegrationService {
     if (!response.ok) throw new BadGatewayException(`Provider rejected the request (HTTP ${response.status})`);
     try { return text ? JSON.parse(text) : {}; } catch { throw new BadGatewayException('Provider returned an invalid response'); }
   }
+  async createPlatformInvoiceIntent(propertyId: string | null, invoiceId: string, provider: string, returnUrl?: string) {
+    const invoice = await this.prisma.platformInvoice.findUnique({ where: { id: invoiceId }, include: { subscription: true } });
+    if (!invoice || (propertyId && invoice.subscription.propertyId !== propertyId)) throw new NotFoundException('Platform invoice not found');
+    if (invoice.status === 'PAID') throw new BadRequestException('Invoice is already paid');
+    const result = await this.request(provider, 'PAYMENT', null, '/v1/payment-intents', {
+      amount: Number(invoice.total), currency: invoice.currency, reference: invoice.invoiceNumber,
+      returnUrl, metadata: { platformInvoiceId: invoice.id, subscriptionId: invoice.subscriptionId, propertyId: invoice.subscription.propertyId },
+    });
+    await this.prisma.platformInvoice.update({ where: { id: invoice.id }, data: { providerRef: String(result.id || result.reference || '') } });
+    return { invoiceId: invoice.id, status: 'PENDING', checkoutUrl: result.checkoutUrl || result.url || null, providerReference: result.id || result.reference || null };
+  }
+
   async createPaymentIntent(propertyId: string, userId: string, body: any) {
     const amount = Number(body.amount);
     if (!body.folioId || !Number.isFinite(amount) || amount <= 0) throw new BadRequestException('A folio and positive amount are required');
@@ -112,11 +124,23 @@ export class IntegrationService {
     const duplicate = await this.prisma.integrationEvent.findFirst({ where: { provider, category: 'PAYMENT', externalId } });
     if (duplicate) return { accepted: true, duplicate: true };
     const event = await this.prisma.integrationEvent.create({ data: { provider, category: 'PAYMENT', externalId, eventType: String(payload.type || 'UNKNOWN'), payload, status: 'RECEIVED' } });
+    const eventType = String(payload.type || '').toUpperCase();
+    const platformInvoiceId = String(payload.metadata?.platformInvoiceId || '');
+    if (platformInvoiceId && ['PAYMENT.CAPTURED','PAYMENT_SUCCEEDED','SUCCEEDED','CAPTURED'].includes(eventType)) {
+      const invoice = await this.prisma.platformInvoice.findUnique({ where: { id: platformInvoiceId } });
+      if (invoice && invoice.status !== 'PAID' && Number(payload.amount ?? invoice.total) >= Number(invoice.total) && String(payload.currency || invoice.currency).toUpperCase() === invoice.currency.toUpperCase()) {
+        await this.prisma.$transaction(async tx => {
+          await tx.platformInvoice.update({ where: { id: invoice.id }, data: { status: 'PAID', paidAt: new Date(), providerRef: String(payload.paymentId || payload.id || invoice.providerRef || '') } });
+          await tx.propertySubscription.update({ where: { id: invoice.subscriptionId }, data: { status: 'ACTIVE' } });
+          await tx.integrationEvent.update({ where: { id: event.id }, data: { status: 'PROCESSED', processedAt: new Date() } });
+        }, { isolationLevel: 'Serializable' });
+      }
+      return { accepted: true, eventId: event.id, platformInvoiceId };
+    }
     const paymentId = String(payload.metadata?.paymentId || payload.paymentId || '');
     if (!paymentId) return { accepted: true, eventId: event.id, processed: false, reason: 'No local payment reference was supplied' };
     const payment = await this.prisma.payment.findFirst({ where: { id: paymentId, method: `ONLINE:${provider}`, status: PaymentStatus.PENDING } });
     if (!payment) return { accepted: true, eventId: event.id, processed: false, reason: 'No matching pending payment' };
-    const eventType = String(payload.type || '').toUpperCase();
     if (['PAYMENT.CAPTURED','PAYMENT_SUCCEEDED','SUCCEEDED','CAPTURED'].includes(eventType)) {
       await this.prisma.$transaction(async tx => {
         const fresh = await tx.payment.findFirst({ where: { id: payment.id, status: PaymentStatus.PENDING } });
