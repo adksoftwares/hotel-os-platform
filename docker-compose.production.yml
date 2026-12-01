@@ -87,7 +87,7 @@ services:
       - ./ops/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ./ops/monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro
       - hotel_prometheus_data:/prometheus
-    depends_on: [backend, frontend, blackbox]
+    depends_on: [backend, frontend, blackbox, alertmanager]
     ports: ["127.0.0.1:9090:9090"]
     networks: [hotel_edge]
   blackbox:
