@@ -29,7 +29,7 @@ export class RoomsController {
     @Body('status') status: RoomHousekeepingStatus,
   ) {
     assertPropertyAccess(req, propertyId);
-    return this.roomsService.updateHousekeepingStatus(propertyId, roomId, status);
+    return this.roomsService.updateHousekeepingStatus(propertyId, roomId, status, req.user.id);
   }
 
   @Roles('SUPER_ADMIN', 'ADMIN', 'MAINTENANCE')
@@ -41,7 +41,7 @@ export class RoomsController {
     @Body('status') status: RoomOperationalStatus,
   ) {
     assertPropertyAccess(req, propertyId);
-    return this.roomsService.updateOperationalStatus(propertyId, roomId, status);
+    return this.roomsService.updateOperationalStatus(propertyId, roomId, status, req.user.id);
   }
 
   @Roles('SUPER_ADMIN', 'ADMIN', 'FRONT_OFFICE', 'RECEPTIONIST', 'HOUSEKEEPING', 'MAID', 'MAINTENANCE')
@@ -64,7 +64,7 @@ export class RoomsController {
     @Body() data: any,
   ) {
     assertPropertyAccess(req, propertyId);
-    return this.roomsService.createMaintenanceIssue(propertyId, roomId, data);
+    return this.roomsService.createMaintenanceIssue(propertyId, roomId, data, req.user.id);
   }
 
   @Roles('SUPER_ADMIN', 'ADMIN', 'MAINTENANCE')
@@ -77,6 +77,6 @@ export class RoomsController {
     @Body('status') status: string,
   ) {
     assertPropertyAccess(req, propertyId);
-    return this.roomsService.updateMaintenanceStatus(propertyId, roomId, issueId, status);
+    return this.roomsService.updateMaintenanceStatus(propertyId, roomId, issueId, status, req.user.id);
   }
 }
