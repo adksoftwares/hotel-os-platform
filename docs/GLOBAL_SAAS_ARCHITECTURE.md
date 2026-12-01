@@ -42,7 +42,7 @@ Each property must own its operational locale rather than inheriting a server de
 - Country-specific tax configuration and invoice/legal identifiers, maintained as configurable rules rather than hard-coded country assumptions.
 - Local date, number, address, phone and measurement formatting.
 
-The existing property schema already has country, currency and timezone fields. Country code, locale, legal entity and tax configuration completeness should be enforced through the property onboarding workflow before production billing or statutory documents are enabled.
+The property schema now includes countryCode, locale, legalName and taxRegistrationNumber alongside country, currency and timezone. These fields are optional/defaulted for backward compatibility; country code, locale, legal entity and tax configuration completeness should be enforced through the property onboarding workflow before production billing or statutory documents are enabled.
 
 ## Global subscription model
 
