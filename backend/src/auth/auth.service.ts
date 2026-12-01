@@ -22,20 +22,40 @@ export class AuthService {
     if (!user || !user.isActive || !user.passwordHash) throw new UnauthorizedException('Invalid credentials');
     const matches = await bcrypt.compare(pass, user.passwordHash).catch(() => false);
     if (!matches) throw new UnauthorizedException('Invalid credentials');
-    if (user.role !== 'SUPER_ADMIN' && !user.propertyId) throw new UnauthorizedException('Account is not assigned to an active hotel property');
-    if (user.propertyId) {
-      const property = await this.prisma.property.findUnique({ where: { id: user.propertyId }, select: { isActive: true } });
+    let activePropertyId = user.propertyId;
+    let organizationId: string | null = null;
+    let organizationRole: string | null = null;
+    let effectiveRole = user.role;
+    if (user.role !== 'SUPER_ADMIN' && !activePropertyId) {
+      const groupMembership = await this.prisma.organizationMembership.findFirst({
+        where: { userId: user.id, isActive: true, organization: { properties: { some: { isActive: true } } } },
+        include: { organization: { include: { properties: { where: { isActive: true }, select: { id: true }, orderBy: { createdAt: 'asc' }, take: 1 } } } },
+        orderBy: { createdAt: 'asc' },
+      });
+      const firstProperty = groupMembership?.organization.properties[0];
+      if (!groupMembership || !firstProperty) throw new UnauthorizedException('Account is not assigned to an active hotel property or hotel group');
+      activePropertyId = firstProperty.id;
+      organizationId = groupMembership.organizationId;
+      organizationRole = groupMembership.role;
+      effectiveRole = groupMembership.role === 'GROUP_OWNER' || groupMembership.role === 'GROUP_ADMIN'
+        ? 'ADMIN' : groupMembership.role === 'GROUP_MANAGER' ? 'MANAGER' : 'GROUP_VIEWER';
+    }
+    if (activePropertyId) {
+      const property = await this.prisma.property.findUnique({ where: { id: activePropertyId }, select: { isActive: true, organizationId: true } });
       if (!property?.isActive) throw new UnauthorizedException('Hotel property is inactive');
+      if (organizationId && property.organizationId !== organizationId) throw new UnauthorizedException('Hotel group context is invalid');
     }
     const username = user.username || user.email.split('@')[0];
     return {
       access_token: await this.jwtService.signAsync({
-        sub: user.id, email: user.email, username, role: user.role, accountRole: user.role, propertyId: user.propertyId,
+        sub: user.id, email: user.email, username, role: effectiveRole, accountRole: user.role,
+        propertyId: activePropertyId, organizationId, organizationRole,
+        ...(organizationId ? { propertyContextSwitched: true } : {}),
       }),
       user: {
         id: user.id, email: user.email, username, firstName: user.firstName,
-        lastName: user.lastName, role: user.role, phone: user.phone || '',
-        propertyId: user.propertyId,
+        lastName: user.lastName, role: effectiveRole, accountRole: user.role, phone: user.phone || '',
+        propertyId: activePropertyId, organizationId, organizationRole,
       },
     };
   }
