@@ -13,6 +13,9 @@ export class IntegrationController {
   @Roles('SUPER_ADMIN','ADMIN')
   @Post('configure') configure(@AuthUser() user: any, @Body() body: any) { return this.service.configure(user.propertyId, body); }
   @Roles('ADMIN','MANAGER')
+  @Get('ota/room-types')
+  otaRoomTypes(@AuthUser() user: any) { return this.service.listOtaRoomTypes(user.propertyId); }
+  @Roles('ADMIN','MANAGER')
   @Get('ota/mappings')
   otaMappings(@AuthUser() user: any, @Query('provider') provider?: string) { return this.service.listOtaMappings(user.propertyId, provider); }
   @Roles('ADMIN')
