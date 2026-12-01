@@ -1,4 +1,4 @@
-import { Controller, Get } from '@nestjs/common';
+import { Controller, Get, ServiceUnavailableException } from '@nestjs/common';
 import { Public } from '../auth/decorators/public.decorator.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
@@ -21,7 +21,7 @@ export class HealthController {
       await this.prisma.$queryRaw`SELECT 1`;
       return { status: 'ready', database: 'connected', timestamp: new Date() };
     } catch {
-      return { status: 'not_ready', database: 'unavailable', timestamp: new Date() };
+      throw new ServiceUnavailableException('Database is unavailable');
     }
   }
 }
