@@ -106,8 +106,8 @@ export class OrganizationsService {
     const role = String(body.role || 'GROUP_MANAGER').toUpperCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new BadRequestException('A valid email address is required');
     if (!ASSIGNABLE_ROLES.has(role)) throw new BadRequestException('Invitation role must be GROUP_ADMIN, GROUP_MANAGER or GROUP_VIEWER');
-    const existing = await this.prisma.user.findUnique({ where: { email }, select: { id: true } });
-    if (!existing) throw new NotFoundException('The invited person must first have a Hotel OS account');
+    const existing = await this.prisma.user.findUnique({ where: { email }, select: { id: true, isActive: true, propertyId: true } });
+    if (!existing?.isActive || !existing.propertyId) throw new NotFoundException('The invited person must have an active Hotel OS account assigned to a hotel property before accepting a group invitation');
     const prior = await this.prisma.organizationMembership.findUnique({
       where: { organizationId_userId: { organizationId: ctx.organizationId, userId: existing.id } },
     });
