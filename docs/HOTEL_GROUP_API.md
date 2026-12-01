@@ -11,10 +11,11 @@ All endpoints require a valid Hotel OS bearer access token unless stated otherwi
 
 ## Membership management
 
-- `POST /organizations/invitations` — group owner/admin invites an existing active Hotel OS user by email with GROUP_ADMIN, GROUP_MANAGER or GROUP_VIEWER role. Invitation token is returned once for delivery through a verified channel; no email is sent automatically.
+- `POST /organizations/invitations` — group owner/admin invites an email address (existing or new account) with GROUP_ADMIN, GROUP_MANAGER or GROUP_VIEWER role. When Resend is configured, Hotel OS emails a single-use, seven-day acceptance link. Without email credentials the API returns a one-time manual fallback link/token.
 - `GET /organizations/invitations` — list pending invitations.
 - `DELETE /organizations/invitations/:invitationId` — revoke a pending invitation.
-- `POST /organizations/invitations/accept` — body `{ "token": "..." }`; authenticated email must match the invitation.
+- `POST /organizations/invitations/register` — public, rate-limited self-service account creation for a new invitee; body `{ "token": "...", "firstName": "...", "lastName": "...", "username": "...", "password": "..." }`. Creates the account and group membership atomically, then returns a scoped session.
+- `POST /organizations/invitations/accept` — existing users sign in and submit `{ "token": "..." }`; authenticated email must match the invitation.
 - `GET /organizations/members` — list group memberships.
 - `PATCH /organizations/members/:membershipId` — update role or active state. Only owner can appoint another GROUP_ADMIN; ownership cannot be changed through this endpoint.
 - `DELETE /organizations/members/:membershipId` — remove a non-owner member. Owner transfer and self-leave are separate operations.
@@ -48,6 +49,6 @@ Hotel operational permissions remain separately enforced by the existing propert
 ## Important limits
 
 - Group invitations require the invited person to have an active Hotel OS account already assigned to a hotel property. Account creation/invitation email delivery is not included in this API slice.
-- Invitation tokens are hashed at rest and expire after seven days. Raw tokens are returned once to the authorized caller for delivery via a configured verified channel.
+- Configure `RESEND_API_KEY`, `RESEND_FROM_EMAIL` and `INVITATION_ACCEPT_URL` in the backend secret manager. Never commit real provider credentials.
 - Existing properties are not automatically assigned to organizations. Each additional property must explicitly approve its group invitation through an ADMIN account on that property.
 - Group-level consolidated subscriptions, pooled limits and consolidated invoicing are not included; current subscription billing remains property-level.
