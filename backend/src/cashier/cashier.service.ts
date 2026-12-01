@@ -33,6 +33,8 @@ export class CashierService {
     if (!['SALE','CASH_IN','CASH_OUT','REFUND'].includes(type)) throw new BadRequestException('Invalid cashier transaction type');
     if (!['CASH','CARD','BANK_TRANSFER','OTHER'].includes(method)) throw new BadRequestException('Invalid payment method');
     return this.prisma.$transaction(async tx => {
+      const activeShift = await tx.cashierShift.findFirst({ where: { id: shift.id, propertyId, status: 'OPEN' } });
+      if (!activeShift) throw new ConflictException('Cashier shift has already been closed');
       let paymentId: string | null = null;
       if (type === 'SALE') {
         const prior = await tx.cashierTransaction.findFirst({ where: { propertyId, paymentId: body.paymentId, type: 'SALE' } });
@@ -44,7 +46,7 @@ export class CashierService {
         paymentId = payment.id;
       }
       const signed = ['CASH_IN','SALE'].includes(type) ? amount : amount.negated();
-      const nextCash = method === 'CASH' ? shift.expectedCash.add(signed) : shift.expectedCash;
+      const nextCash = method === 'CASH' ? activeShift.expectedCash.add(signed) : activeShift.expectedCash;
       if (nextCash.lt(0)) throw new ConflictException('Cash movement would make the drawer negative');
       const txRecord = await tx.cashierTransaction.create({ data: {
         shiftId: shift.id, propertyId, paymentId, type, method, amount,
@@ -61,9 +63,11 @@ export class CashierService {
     if (!shift) throw new NotFoundException('Open cashier shift not found');
     const variance = counted.sub(shift.expectedCash);
     return this.prisma.$transaction(async tx => {
-      const closed = await tx.cashierShift.update({ where: { id: shift.id }, data: {
+      const closeResult = await tx.cashierShift.updateMany({ where: { id: shift.id, propertyId, status: 'OPEN' }, data: {
         status: 'CLOSED', countedCash: counted, cashVariance: variance, closedAt: new Date(), closedBy: userId, notes: body.notes?.slice(0,1000),
       }});
+      if (closeResult.count !== 1) throw new ConflictException('Cashier shift was already closed; refresh the history');
+      const closed = await tx.cashierShift.findUnique({ where: { id: shift.id } });
       await tx.auditLog.create({ data: { propertyId, userId, action: 'CASHIER_SHIFT_CLOSED', entity: 'CashierShift', entityId: shift.id, reason: body.notes || 'Cash drawer reconciled', before: { expectedCash: shift.expectedCash.toString() }, after: { countedCash: counted.toString(), variance: variance.toString() } } });
       return closed;
     }, { isolationLevel: 'Serializable' });
