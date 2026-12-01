@@ -22,7 +22,7 @@
 - Set a separate `BACKUP_ENCRYPTION_KEY`; never store it beside the database.
 - Retain daily backups for at least 30 days, plus monthly copies according to legal obligations.
 - Enable PostgreSQL point-in-time recovery/WAL archiving where available.
-- Perform isolated restore drills quarterly. A successful dump is not a verified recovery.
+- Perform isolated restore drills quarterly. A successful dump is not a verified recovery.\n- Before restoring, verify the matching `.sha256` file with `sha256sum -c`. For encrypted archives, decrypt with the same separately stored key using `openssl enc -d -aes-256-cbc -pbkdf2 -in backup.sql.gz.enc -out backup.sql.gz -pass env:BACKUP_ENCRYPTION_KEY`, then decompress and restore with `gunzip -c backup.sql.gz | psql "$RESTORE_DATABASE_URL"`. Never restore over production during a drill.
 - Alert on missed runs, unexpected file size, stale backups and failed off-host replication.
 
 ## Monitoring and incident response
