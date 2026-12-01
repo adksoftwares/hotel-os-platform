@@ -139,7 +139,7 @@ export class AnalyticsService {
       case 'daily-revenue':
       case 'transactions': {
         const payments = await this.prisma.payment.findMany({
-          where: { propertyId, receivedAt: date }, include: { folio: { select: { folioNumber: true, guest: { select: { firstName: true, lastName: true } } } } },
+          where: { propertyId, receivedAt: date, ...(reportKey === 'daily-revenue' ? { status: 'CAPTURED' } : {}) }, include: { folio: { select: { folioNumber: true, guest: { select: { firstName: true, lastName: true } } } } },
           orderBy: { receivedAt: 'desc' }, take: 1000,
         });
         const rows = payments.map(p => ({
