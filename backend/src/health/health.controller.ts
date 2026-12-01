@@ -13,4 +13,15 @@ export class HealthController {
       timestamp: new Date(),
     };
   }
+
+  @Public()
+  @Get('ready')
+  async readiness() {
+    try {
+      await this.prisma.$queryRaw`SELECT 1`;
+      return { status: 'ready', database: 'connected', timestamp: new Date() };
+    } catch {
+      return { status: 'not_ready', database: 'unavailable', timestamp: new Date() };
+    }
+  }
 }
