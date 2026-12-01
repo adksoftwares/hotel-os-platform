@@ -73,22 +73,32 @@ export class ReservationsService {
 
         const overlapping = await tx.reservation.findMany({
           where: {
-            propertyId,
-            roomId: { in: candidateRooms.map(room => room.id) },
+            propertyId, roomTypeId,
             status: { notIn: ['CANCELLED', 'NO_SHOW', 'CHECKED_OUT'] },
             AND: [
               { expectedCheckIn: { lt: expectedCheckOut } },
               { expectedCheckOut: { gt: expectedCheckIn } }
             ]
           },
-          select: { roomId: true }
+          select: { id: true, roomId: true }
         });
-        const occupiedRoomIds = new Set(overlapping.map(reservation => reservation.roomId).filter(Boolean));
-        const availableRoom = candidateRooms.find(room => !occupiedRoomIds.has(room.id));
-        if (!availableRoom) {
+        const occupiedRoomIds = new Set(overlapping.map(reservation => reservation.roomId).filter((id): id is string => Boolean(id)));
+        const freeRooms = candidateRooms.filter(room => !occupiedRoomIds.has(room.id));
+        const unassignedBookings = overlapping.filter(reservation => !reservation.roomId);
+        if (unassignedBookings.length >= freeRooms.length) {
           throw new ConflictException(`No available rooms of type ${roomType.name} for these dates`);
         }
-        roomId = availableRoom.id;
+
+        // Migrate legacy unassigned bookings onto concrete rooms before allocating
+        // this booking, so old reservations cannot silently overbook the inventory.
+        for (let index = 0; index < unassignedBookings.length; index++) {
+          const assignment = await tx.reservation.updateMany({
+            where: { id: unassignedBookings[index].id, propertyId, roomId: null },
+            data: { roomId: freeRooms[index].id }
+          });
+          if (assignment.count !== 1) throw new ConflictException('Room allocation changed; retry the reservation');
+        }
+        roomId = freeRooms[unassignedBookings.length].id;
       }
 
       // 5. Create Reservation
