@@ -54,7 +54,7 @@ export class OrganizationsService {
         return created;
       });
       const access_token = await this.jwt.signAsync({
-        sub: user.id, email: user.email, username: user.username, role: user.role,
+        sub: user.id, email: user.email, username: user.username, role: user.role, accountRole: user.accountRole || user.role,
         propertyId: property.id, organizationId: organization.id, organizationRole: 'GROUP_OWNER',
       }, { expiresIn: '8h' });
       return { organization, activeProperty: { id: property.id, name: property.name }, access_token };
@@ -91,8 +91,9 @@ export class OrganizationsService {
     });
     if (!target) throw new NotFoundException('Active property not found in your hotel group');
     const token = await this.jwt.signAsync({
-      sub: user.id, email: user.email, username: user.username, role: user.role,
-      propertyId: target.id, organizationId: ctx.organizationId,
+      sub: user.id, email: user.email, username: user.username,
+      role: ctx.membership.role === 'GROUP_OWNER' || ctx.membership.role === 'GROUP_ADMIN' ? 'ADMIN' : ctx.membership.role === 'GROUP_MANAGER' ? 'MANAGER' : 'GROUP_VIEWER',
+      accountRole: user.accountRole || user.role, propertyId: target.id, organizationId: ctx.organizationId,
       organizationRole: ctx.membership.role, propertyContextSwitched: true,
     }, { expiresIn: '2h' });
     return { access_token: token, activeProperty: { id: target.id, name: target.name }, expiresIn: 7200 };
@@ -159,7 +160,21 @@ export class OrganizationsService {
       await tx.organizationInvitation.update({ where: { id: invitation.id }, data: { acceptedAt: new Date() } });
       return member;
     }, { isolationLevel: 'Serializable' });
-    return { success: true, organizationId: invitation.organizationId, membership };
+    const activeProperty = await this.prisma.property.findFirst({
+      where: { organizationId: invitation.organizationId, isActive: true },
+      select: { id: true, name: true },
+      orderBy: { createdAt: 'asc' },
+    });
+    if (!activeProperty) throw new NotFoundException('The hotel group has no active properties');
+    const effectiveRole = membership.role === 'GROUP_OWNER' || membership.role === 'GROUP_ADMIN'
+      ? 'ADMIN' : membership.role === 'GROUP_MANAGER' ? 'MANAGER' : 'GROUP_VIEWER';
+    const access_token = await this.jwt.signAsync({
+      sub: user.id, email: user.email, username: user.username,
+      role: effectiveRole, accountRole: user.accountRole || user.role,
+      propertyId: activeProperty.id, organizationId: invitation.organizationId,
+      organizationRole: membership.role, propertyContextSwitched: true,
+    }, { expiresIn: '2h' });
+    return { success: true, organizationId: invitation.organizationId, membership, activeProperty, access_token };
   }
 
   async members(user: any) {
