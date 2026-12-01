@@ -34,7 +34,7 @@ async function bootstrap() {
     next();
   });
 
-  app.use(json({ limit: '100kb' }));
+  app.use(json({ limit: '100kb', verify: (req: any, _res: any, buf: Buffer) => { req.rawBody = Buffer.from(buf); } }));
   app.use(urlencoded({ extended: true, limit: '100kb' }));
 
   app.useGlobalPipes(
