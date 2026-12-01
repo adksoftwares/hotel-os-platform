@@ -22,9 +22,12 @@ function zonedInstant(date: string, hour: number, minute: number, second: number
 
 function dateRange(from: string | undefined, to: string | undefined, timeZone: string) {
   const now = new Date();
-  const today = new Intl.DateTimeFormat('en-CA', {
+  const todayParts = new Intl.DateTimeFormat('en-US', {
     timeZone, year: 'numeric', month: '2-digit', day: '2-digit',
-  }).format(now);
+  }).formatToParts(now);
+  const todayValues: Record<string, string> = {};
+  for (const part of todayParts) if (part.type !== 'literal') todayValues[part.type] = part.value;
+  const today = `${todayValues.year}-${todayValues.month}-${todayValues.day}`;
   const start = zonedInstant(from || today, 0, 0, 0, 0, timeZone);
   const end = zonedInstant(to || today, 23, 59, 59, 999, timeZone);
   if (end < start || end.getTime() - start.getTime() > 366 * 86400000) {
