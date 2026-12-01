@@ -21,8 +21,8 @@ export class AuthController {
   @Roles('SUPER_ADMIN')
   @HttpCode(HttpStatus.OK)
   @Post('impersonate')
-  impersonate(@Body('targetUserId') targetUserId: string) {
-    return this.authService.impersonate(targetUserId);
+  impersonate(@AuthUser() user: any, @Body() body: { targetUserId: string; reason: string }) {
+    return this.authService.impersonate(body.targetUserId, user.id, body.reason);
   }
 
   @Roles('SUPER_ADMIN', 'ADMIN')

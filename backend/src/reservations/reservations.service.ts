@@ -38,11 +38,18 @@ export class ReservationsService {
       // 2. Lock & Check Room Type
       const roomType = await tx.roomType.findUnique({ where: { id: roomTypeId, propertyId } });
       if (!roomType) throw new NotFoundException('Room Type not found');
+      if (adults + children > roomType.capacity) {
+        throw new BadRequestException('Guest count exceeds the selected room type capacity');
+      }
 
       // 3. If a specific room is requested, check overlapping reservations for this specific room
       if (roomId) {
         const room = await tx.room.findUnique({ where: { id: roomId, propertyId, roomTypeId } });
         if (!room) throw new NotFoundException('Specific room not found or does not belong to this room type');
+        if (room.operationalStatus !== 'AVAILABLE') throw new ConflictException('Selected room is out of service or blocked');
+        if (adults > room.capacityAdults || children > room.capacityChildren) {
+          throw new BadRequestException('Guest count exceeds the selected room capacity');
+        }
 
         // Check overlaps
         const overlapping = await tx.reservation.findFirst({
@@ -61,28 +68,45 @@ export class ReservationsService {
           throw new ConflictException(`Room ${room.roomNumber} is already booked for these dates`);
         }
       } else {
-        // 4. If only room type is requested, check if we have enough inventory for this room type
-        // Total rooms of this type
-        const totalRooms = await tx.room.count({
-          where: { propertyId, roomTypeId, operationalStatus: 'AVAILABLE' }
+        // Find an actual room that remains free for the entire requested interval.
+        // Counting all overlapping reservations can reject valid staggered bookings.
+        const candidateRooms = await tx.room.findMany({
+          where: { propertyId, roomTypeId, operationalStatus: 'AVAILABLE' },
+          select: { id: true, capacityAdults: true, capacityChildren: true }
         });
+        const eligibleRooms = candidateRooms.filter(room => adults <= room.capacityAdults && children <= room.capacityChildren);
+        if (eligibleRooms.length === 0) {
+          throw new ConflictException(`No available rooms of type ${roomType.name}`);
+        }
 
-        // Overlapping reservations for this room type
-        const overlappingCount = await tx.reservation.count({
+        const overlapping = await tx.reservation.findMany({
           where: {
-            propertyId,
-            roomTypeId,
+            propertyId, roomTypeId,
             status: { notIn: ['CANCELLED', 'NO_SHOW', 'CHECKED_OUT'] },
             AND: [
               { expectedCheckIn: { lt: expectedCheckOut } },
               { expectedCheckOut: { gt: expectedCheckIn } }
             ]
-          }
+          },
+          select: { id: true, roomId: true }
         });
-
-        if (overlappingCount >= totalRooms) {
+        const occupiedRoomIds = new Set(overlapping.map(reservation => reservation.roomId).filter((id): id is string => Boolean(id)));
+        const freeRooms = eligibleRooms.filter(room => !occupiedRoomIds.has(room.id));
+        const unassignedBookings = overlapping.filter(reservation => !reservation.roomId);
+        if (unassignedBookings.length >= freeRooms.length) {
           throw new ConflictException(`No available rooms of type ${roomType.name} for these dates`);
         }
+
+        // Migrate legacy unassigned bookings onto concrete rooms before allocating
+        // this booking, so old reservations cannot silently overbook the inventory.
+        for (let index = 0; index < unassignedBookings.length; index++) {
+          const assignment = await tx.reservation.updateMany({
+            where: { id: unassignedBookings[index].id, propertyId, roomId: null },
+            data: { roomId: freeRooms[index].id }
+          });
+          if (assignment.count !== 1) throw new ConflictException('Room allocation changed; retry the reservation');
+        }
+        roomId = freeRooms[unassignedBookings.length].id;
       }
 
       // 5. Create Reservation

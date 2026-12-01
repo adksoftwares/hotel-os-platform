@@ -9,21 +9,15 @@ import {
   Building2, Crown, Shield
 } from 'lucide-react';
 import { useToast } from '@/components/ui/Toast';
-import { 
-  StaffAccount, 
-  StaffRole, 
-  loadStaffAccounts, 
-  saveStaffAccounts, 
-  createStaffAccount, 
-  updateStaffAccount, 
-  resetStaffPassword, 
-  deleteStaffAccount 
-} from '@/lib/staffStorage';
+import { StaffAccount, StaffRole } from '@/lib/staffStorage';
+
+type PropertyOption = { id: string; name: string; isActive: boolean };
 
 export default function StaffManagementPage() {
   const { toast } = useToast();
   const [activeTab, setActiveTab] = useState<'ADMIN' | 'WAITER' | 'MAID'>('ADMIN');
   const [staffList, setStaffList] = useState<StaffAccount[]>([]);
+  const [propertyOptions, setPropertyOptions] = useState<PropertyOption[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [currentUserRole, setCurrentUserRole] = useState<StaffRole>('ADMIN');
 
@@ -64,41 +58,28 @@ export default function StaffManagementPage() {
   const apiBase = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001').replace(/\/$/, '');
 
   const refreshData = async () => {
-    // 1. Instant local render
-    const local = loadStaffAccounts();
-    setStaffList(local);
-
-    // 2. Sync with backend database
     try {
       const token = localStorage.getItem('access_token');
-      if (!token) return;
+      if (!token) { setStaffList([]); return; }
       const res = await fetch(`${apiBase}/auth/staff`, {
-        headers: { Authorization: `Bearer ${token}` }
+        headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+        cache: 'no-store',
       });
-      if (res.ok) {
-        const remoteUsers: StaffAccount[] = await res.json();
-        if (Array.isArray(remoteUsers) && remoteUsers.length > 0) {
-          const merged = [...remoteUsers];
-          for (const loc of local) {
-            const foundIdx = merged.findIndex(
-              (r) => r.id === loc.id || r.username.toLowerCase() === loc.username.toLowerCase()
-            );
-            if (foundIdx >= 0) {
-              if (loc.password) {
-                merged[foundIdx].password = loc.password;
-              }
-            } else {
-              merged.push(loc);
-            }
-          }
-          saveStaffAccounts(merged);
-          setStaffList(merged);
-        }
+      if (!res.ok) throw new Error('Unable to load staff from the server');
+      const remoteUsers: StaffAccount[] = await res.json();
+      setStaffList(Array.isArray(remoteUsers) ? remoteUsers : []);
+      const signedInUser = JSON.parse(localStorage.getItem('user') || '{}');
+      if (signedInUser.role === 'SUPER_ADMIN') {
+        const propertyRes = await fetch(`${apiBase}/super-admin/properties`, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' });
+        if (propertyRes.ok) setPropertyOptions((await propertyRes.json()).filter((property: PropertyOption) => property.isActive));
       }
-    } catch (_) {}
+    } catch {
+      setStaffList([]);
+      toast('Staff records could not be loaded from the hotel server.', 'error');
+    }
   };
 
-  useEffect(() => {
+    useEffect(() => {
     refreshData();
     try {
       const stored = localStorage.getItem('user');
@@ -155,85 +136,47 @@ export default function StaffManagementPage() {
       username: '',
       password: '',
       role: activeTab,
-      property: 'Main Hotel Property',
+      property: propertyOptions[0]?.name || 'Grand ADK Hotel',
     });
     setShowPassText(false);
     setShowCreateModal(true);
   };
 
   // Submit Create Form
-  const handleCreateSubmit = (e: React.FormEvent) => {
+  const handleCreateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-
-    if (!formData.firstName.trim() || !formData.lastName.trim()) {
-      toast('First and Last name are required.', 'error');
-      return;
+    if (!formData.firstName.trim() || !formData.lastName.trim() || !formData.phone.trim() ||
+        !formData.email.trim() || !formData.username.trim() || !formData.password.trim()) {
+      toast('Complete all required staff fields.', 'error'); return;
     }
-    if (!formData.phone.trim() || !formData.email.trim()) {
-      toast('Phone and Email are required.', 'error');
-      return;
+    if (formData.password.length < 12) {
+      toast('Password must contain at least 12 characters.', 'error'); return;
     }
-    if (!formData.username.trim() || !formData.password.trim()) {
-      toast('Username and Password are required.', 'error');
-      return;
+    const token = localStorage.getItem('access_token');
+    if (!token) { toast('Please sign in again.', 'error'); return; }
+    try {
+      const res = await fetch(`${apiBase}/auth/staff`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({
+          firstName: formData.firstName.trim(), lastName: formData.lastName.trim(),
+          phone: formData.phone.trim(), email: formData.email.trim().toLowerCase(),
+          username: formData.username.trim().toLowerCase(), password: formData.password,
+          role: formData.role, property: formData.property.trim(),
+        }),
+      });
+      const result = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(result.message || 'Staff account could not be created.');
+      toast(`Account for ${result.firstName} ${result.lastName} created successfully.`, 'success');
+      setShowCreateModal(false);
+      setFormData({ firstName:'', lastName:'', phone:'', email:'', username:'', password:'', role:activeTab, property:'' });
+      await refreshData();
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Staff account could not be created.', 'error');
     }
-
-    // Check duplicate username
-    const usernameClean = formData.username.trim().toLowerCase();
-    const exists = staffList.some((s) => s.username.toLowerCase() === usernameClean);
-    if (exists) {
-      toast(`Username "${formData.username}" is already taken. Please choose another.`, 'error');
-      return;
-    }
-
-    const created = createStaffAccount({
-      firstName: formData.firstName.trim(),
-      lastName: formData.lastName.trim(),
-      phone: formData.phone.trim(),
-      email: formData.email.trim().toLowerCase(),
-      username: usernameClean,
-      password: formData.password,
-      role: formData.role,
-      property: formData.property.trim() || 'Grand ADK Hotel',
-    });
-
-    // Also persist to backend database
-    (async () => {
-      try {
-        const token = localStorage.getItem('access_token');
-        await fetch(`${apiBase}/auth/staff`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            ...(token ? { Authorization: `Bearer ${token}` } : {})
-          },
-          body: JSON.stringify({
-            firstName: formData.firstName.trim(),
-            lastName: formData.lastName.trim(),
-            phone: formData.phone.trim(),
-            email: formData.email.trim().toLowerCase(),
-            username: usernameClean,
-            password: formData.password,
-            role: formData.role,
-            property: formData.property.trim() || 'Grand ADK Hotel'
-          })
-        });
-      } catch (_) {}
-    })();
-
-    const roleLabel = 
-      created.role === 'ADMIN' 
-        ? 'Hotel Administrator' 
-        : created.role === 'WAITER' 
-        ? 'Waiter' 
-        : 'Maid';
-
-    toast(`New ${roleLabel} account "${created.firstName} ${created.lastName}" (@${created.username}) created successfully!`, 'success');
-    setShowCreateModal(false);
-    refreshData();
   };
 
-  // Open Edit Modal
+    // Open Edit Modal
   const handleOpenEdit = (staff: StaffAccount) => {
     setSelectedStaff(staff);
     setEditFormData({
@@ -250,64 +193,32 @@ export default function StaffManagementPage() {
   };
 
   // Submit Edit Form
-  const handleEditSubmit = (e: React.FormEvent) => {
+  const handleEditSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedStaff) return;
-
-    if (!editFormData.firstName.trim() || !editFormData.lastName.trim()) {
-      toast('First and Last name are required.', 'error');
-      return;
+    const token = localStorage.getItem('access_token');
+    if (!token) { toast('Please sign in again.', 'error'); return; }
+    try {
+      const res = await fetch(`${apiBase}/auth/staff/${encodeURIComponent(selectedStaff.id)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({
+          firstName: editFormData.firstName.trim(), lastName: editFormData.lastName.trim(),
+          phone: editFormData.phone.trim(), email: editFormData.email.trim().toLowerCase(),
+          username: editFormData.username.trim().toLowerCase(), role: editFormData.role,
+          isActive: editFormData.isActive,
+        }),
+      });
+      const result = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(result.message || 'Staff account could not be updated.');
+      toast('Staff account updated.', 'success');
+      setShowEditModal(false); setSelectedStaff(null); await refreshData();
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Staff account could not be updated.', 'error');
     }
-
-    const usernameClean = editFormData.username.trim().toLowerCase();
-    const duplicate = staffList.some(
-      (s) => s.id !== selectedStaff.id && s.username.toLowerCase() === usernameClean
-    );
-    if (duplicate) {
-      toast(`Username "${editFormData.username}" is already in use by another account.`, 'error');
-      return;
-    }
-
-    updateStaffAccount(selectedStaff.id, {
-      firstName: editFormData.firstName.trim(),
-      lastName: editFormData.lastName.trim(),
-      phone: editFormData.phone.trim(),
-      email: editFormData.email.trim().toLowerCase(),
-      username: usernameClean,
-      role: editFormData.role,
-      property: editFormData.property.trim(),
-      isActive: editFormData.isActive,
-    });
-
-    (async () => {
-      try {
-        const token = localStorage.getItem('access_token');
-        await fetch(`${apiBase}/auth/staff/${selectedStaff.id}`, {
-          method: 'PATCH',
-          headers: {
-            'Content-Type': 'application/json',
-            ...(token ? { Authorization: `Bearer ${token}` } : {})
-          },
-          body: JSON.stringify({
-            firstName: editFormData.firstName.trim(),
-            lastName: editFormData.lastName.trim(),
-            phone: editFormData.phone.trim(),
-            email: editFormData.email.trim().toLowerCase(),
-            username: usernameClean,
-            role: editFormData.role,
-            isActive: editFormData.isActive,
-          })
-        });
-      } catch (_) {}
-    })();
-
-    toast(`Account for ${editFormData.firstName} ${editFormData.lastName} updated!`, 'success');
-    setShowEditModal(false);
-    setSelectedStaff(null);
-    refreshData();
   };
 
-  // Open Reset Password Modal
+    // Open Reset Password Modal
   const handleOpenReset = (staff: StaffAccount) => {
     setSelectedStaff(staff);
     setNewPassword('');
@@ -317,50 +228,33 @@ export default function StaffManagementPage() {
   };
 
   // Submit Password Reset
-  const handleResetSubmit = (e: React.FormEvent) => {
+  const handleResetSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedStaff) return;
-
-    if (!newPassword.trim()) {
-      toast('Please enter a new password.', 'error');
-      return;
+    if (newPassword.length < 12) { toast('Password must contain at least 12 characters.', 'error'); return; }
+    if (newPassword !== confirmPassword) { toast('Passwords do not match.', 'error'); return; }
+    const token = localStorage.getItem('access_token');
+    if (!token) { toast('Please sign in again.', 'error'); return; }
+    try {
+      const res = await fetch(`${apiBase}/auth/staff/${encodeURIComponent(selectedStaff.id)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ password: newPassword }),
+      });
+      const result = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(result.message || 'Password could not be changed.');
+      toast('Password updated on the hotel server.', 'success');
+      setShowResetModal(false); setSelectedStaff(null); setNewPassword(''); setConfirmPassword('');
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Password could not be changed.', 'error');
     }
-    if (newPassword.length < 6) {
-      toast('Password must be at least 6 characters long.', 'error');
-      return;
-    }
-    if (newPassword !== confirmPassword) {
-      toast('Passwords do not match. Please verify.', 'error');
-      return;
-    }
-
-    resetStaffPassword(selectedStaff.id, newPassword);
-
-    (async () => {
-      try {
-        const token = localStorage.getItem('access_token');
-        await fetch(`${apiBase}/auth/staff/${selectedStaff.id}`, {
-          method: 'PATCH',
-          headers: {
-            'Content-Type': 'application/json',
-            ...(token ? { Authorization: `Bearer ${token}` } : {})
-          },
-          body: JSON.stringify({ password: newPassword.trim() })
-        });
-      } catch (_) {}
-    })();
-
-    toast(`Password for ${selectedStaff.firstName} (@${selectedStaff.username}) has been reset successfully!`, 'success');
-    setShowResetModal(false);
-    setSelectedStaff(null);
-    refreshData();
   };
 
-  // Generate random password
+    // Generate random password
   const generateRandomPassword = () => {
     const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
     let rand = activeTab === 'ADMIN' ? 'Admin@' : activeTab === 'WAITER' ? 'Wait@' : 'Maid@';
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 10; i++) {
       rand += chars.charAt(Math.floor(Math.random() * chars.length));
     }
     setNewPassword(rand);
@@ -368,57 +262,43 @@ export default function StaffManagementPage() {
   };
 
   // Toggle Active/Inactive
-  const handleToggleActive = (staff: StaffAccount) => {
-    const updatedStatus = !staff.isActive;
-    updateStaffAccount(staff.id, { isActive: updatedStatus });
-
-    (async () => {
-      try {
-        const token = localStorage.getItem('access_token');
-        await fetch(`${apiBase}/auth/staff/${staff.id}`, {
-          method: 'PATCH',
-          headers: {
-            'Content-Type': 'application/json',
-            ...(token ? { Authorization: `Bearer ${token}` } : {})
-          },
-          body: JSON.stringify({ isActive: updatedStatus })
-        });
-      } catch (_) {}
-    })();
-
-    toast(`Account for ${staff.firstName} is now ${updatedStatus ? 'Active' : 'Suspended'}.`, updatedStatus ? 'success' : 'info');
-    refreshData();
-  };
-
-  // Delete staff
-  const handleDeleteConfirm = () => {
-    if (!selectedStaff) return;
-    if (selectedStaff.role === 'SUPER_ADMIN') {
-      toast('Cannot delete Super Administrator account.', 'error');
-      setShowDeleteModal(false);
-      return;
+  const handleToggleActive = async (staff: StaffAccount) => {
+    const token = localStorage.getItem('access_token');
+    if (!token) { toast('Please sign in again.', 'error'); return; }
+    try {
+      const res = await fetch(`${apiBase}/auth/staff/${encodeURIComponent(staff.id)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ isActive: !staff.isActive }),
+      });
+      const result = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(result.message || 'Account status could not be changed.');
+      toast(`Account is now ${!staff.isActive ? 'active' : 'suspended'}.`, 'success');
+      await refreshData();
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Account status could not be changed.', 'error');
     }
-    deleteStaffAccount(selectedStaff.id);
-
-    (async () => {
-      try {
-        const token = localStorage.getItem('access_token');
-        await fetch(`${apiBase}/auth/staff/${selectedStaff.id}`, {
-          method: 'DELETE',
-          headers: {
-            ...(token ? { Authorization: `Bearer ${token}` } : {})
-          }
-        });
-      } catch (_) {}
-    })();
-
-    toast(`Account "${selectedStaff.firstName} ${selectedStaff.lastName}" deleted.`, 'info');
-    setShowDeleteModal(false);
-    setSelectedStaff(null);
-    refreshData();
   };
 
-  return (
+    // Delete staff
+  const handleDeleteConfirm = async () => {
+    if (!selectedStaff) return;
+    const token = localStorage.getItem('access_token');
+    if (!token) { toast('Please sign in again.', 'error'); return; }
+    try {
+      const res = await fetch(`${apiBase}/auth/staff/${encodeURIComponent(selectedStaff.id)}`, {
+        method: 'DELETE', headers: { Authorization: `Bearer ${token}` },
+      });
+      const result = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(result.message || 'Staff account could not be deleted.');
+      toast('Staff account deleted.', 'success');
+      setShowDeleteModal(false); setSelectedStaff(null); await refreshData();
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Staff account could not be deleted.', 'error');
+    }
+  };
+
+    return (
     <div className="hotel-page">
       {/* Top Breadcrumb & Header */}
       <div className="mb-6 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white p-6 rounded-2xl border border-slate-200/90 shadow-xs">
@@ -820,30 +700,24 @@ export default function StaffManagementPage() {
                 <label className="block font-semibold text-slate-700 mb-1">
                   Assigned Hotel Property / Branch {formData.role === 'ADMIN' ? '*' : '(Optional)'}
                 </label>
-                <input
-                  type="text"
-                  required={formData.role === 'ADMIN'}
-                  placeholder="e.g. Grand ADK Hotel"
-                  value={formData.property}
-                  onChange={(e) => setFormData({ ...formData, property: e.target.value })}
-                  className="hotel-input text-xs"
-                />
-                <div className="flex flex-wrap gap-1.5 mt-1.5">
-                  <span className="text-[10px] text-slate-400 font-medium mr-1">Quick Suggestions:</span>
-                  {[
-                    'Grand ADK Hotel - Main Property',
-                    'Grand ADK Hotel - Executive Wing'
-                  ].map((prop) => (
-                    <button
-                      key={prop}
-                      type="button"
-                      onClick={() => setFormData({ ...formData, property: prop })}
-                      className="text-[10px] px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-600 hover:text-slate-900 transition-colors"
-                    >
-                      {prop}
-                    </button>
-                  ))}
-                </div>
+                {currentUserRole === 'SUPER_ADMIN' && propertyOptions.length > 0 ? (
+                  <select
+                    required={formData.role !== 'SUPER_ADMIN'}
+                    value={formData.property}
+                    onChange={(e) => setFormData({ ...formData, property: e.target.value })}
+                    className="hotel-input text-xs"
+                  >
+                    <option value="">Select a property</option>
+                    {propertyOptions.map((property) => <option key={property.id} value={property.name}>{property.name}</option>)}
+                  </select>
+                ) : (
+                  <input
+                    type="text"
+                    readOnly
+                    value={formData.property}
+                    className="hotel-input text-xs bg-slate-50"
+                  />
+                )}
               </div>
 
               {/* Name Fields */}
@@ -919,7 +793,7 @@ export default function StaffManagementPage() {
                       onClick={() => {
                         const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
                         let rand = formData.role === 'ADMIN' ? 'Admin@' : formData.role === 'WAITER' ? 'Wait@' : 'Maid@';
-                        for (let i = 0; i < 4; i++) {
+                        for (let i = 0; i < 10; i++) {
                           rand += chars.charAt(Math.floor(Math.random() * chars.length));
                         }
                         setFormData({ ...formData, password: rand });
@@ -1023,8 +897,8 @@ export default function StaffManagementPage() {
                   type="text"
                   placeholder="e.g. Grand ADK Hotel"
                   value={editFormData.property}
-                  onChange={(e) => setEditFormData({ ...editFormData, property: e.target.value })}
-                  className="hotel-input text-xs"
+                  readOnly
+                  className="hotel-input text-xs bg-slate-50"
                 />
               </div>
 
@@ -1162,7 +1036,7 @@ export default function StaffManagementPage() {
                   <input
                     type={showPassText ? 'text' : 'password'}
                     required
-                    placeholder="Enter at least 6 characters"
+                    placeholder="Enter at least 12 characters"
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
                     className="hotel-input text-xs pr-8"

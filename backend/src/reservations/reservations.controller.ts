@@ -1,10 +1,12 @@
 import { Body, Controller, ForbiddenException, Param, Post, Req } from '@nestjs/common';
+import { Roles } from '../auth/decorators/roles.decorator.js';
 import { ReservationsService } from './reservations.service.js';
 
 @Controller('properties/:propertyId/reservations')
 export class ReservationsController {
   constructor(private readonly reservationsService: ReservationsService) {}
 
+  @Roles('SUPER_ADMIN', 'ADMIN', 'FRONT_OFFICE', 'RECEPTIONIST', 'RESERVATIONS')
   @Post()
   createReservation(
     @Req() req: any,

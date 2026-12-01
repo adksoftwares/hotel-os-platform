@@ -1,12 +1,14 @@
 import { Controller, Post, Body, Req, UseGuards, ForbiddenException } from '@nestjs/common';
 import { InventoryService } from './inventory.service.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
+import { Roles } from '../auth/decorators/roles.decorator.js';
 
 @UseGuards(JwtAuthGuard)
 @Controller('inventory')
 export class InventoryController {
   constructor(private readonly inventoryService: InventoryService) {}
 
+  @Roles('SUPER_ADMIN', 'ADMIN', 'INVENTORY')
   @Post('stocktake')
   async recordStocktake(
     @Req() req: any,

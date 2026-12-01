@@ -1,0 +1,174 @@
+services:
+  database:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    volumes:
+      - hotel_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [hotel_private]
+    security_opt: ["no-new-privileges:true"]
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 3001
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
+      WEB_ORIGIN: ${WEB_ORIGIN:?Set WEB_ORIGIN}
+      INTEGRATION_PAYHERE_TOKEN: ${INTEGRATION_PAYHERE_TOKEN:-}
+      INTEGRATION_PAYHERE_WEBHOOK_SECRET: ${INTEGRATION_PAYHERE_WEBHOOK_SECRET:-}
+      INTEGRATION_STRIPE_TOKEN: ${INTEGRATION_STRIPE_TOKEN:-}
+      INTEGRATION_STRIPE_WEBHOOK_SECRET: ${INTEGRATION_STRIPE_WEBHOOK_SECRET:-}
+      INTEGRATION_BOOKING_TOKEN: ${INTEGRATION_BOOKING_TOKEN:-}
+      INTEGRATION_BOOKING_COM_TOKEN: ${INTEGRATION_BOOKING_COM_TOKEN:-}
+      INTEGRATION_BOOKING_COM_WEBHOOK_SECRET: ${INTEGRATION_BOOKING_COM_WEBHOOK_SECRET:-}
+      INTEGRATION_EXPEDIA_TOKEN: ${INTEGRATION_EXPEDIA_TOKEN:-}
+      INTEGRATION_EXPEDIA_WEBHOOK_SECRET: ${INTEGRATION_EXPEDIA_WEBHOOK_SECRET:-}
+      INTEGRATION_BOOKING_WEBHOOK_SECRET: ${INTEGRATION_BOOKING_WEBHOOK_SECRET:-}
+      INTEGRATION_WHATSAPP_TOKEN: ${INTEGRATION_WHATSAPP_TOKEN:-}
+      INTEGRATION_WHATSAPP_CLOUD_TOKEN: ${INTEGRATION_WHATSAPP_CLOUD_TOKEN:-}
+      INTEGRATION_WHATSAPP_WEBHOOK_SECRET: ${INTEGRATION_WHATSAPP_WEBHOOK_SECRET:-}
+      INTEGRATION_WHATSAPP_APP_SECRET: ${INTEGRATION_WHATSAPP_APP_SECRET:-}
+      INTEGRATION_WHATSAPP_VERIFY_TOKEN: ${INTEGRATION_WHATSAPP_VERIFY_TOKEN:-}
+      INTEGRATION_KEYCARD_VENDOR_TOKEN: ${INTEGRATION_KEYCARD_VENDOR_TOKEN:-}
+      INTEGRATION_KEYCARD_VENDOR_WEBHOOK_SECRET: ${INTEGRATION_KEYCARD_VENDOR_WEBHOOK_SECRET:-}
+    depends_on:
+      database:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:3001:3001"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 45s
+    networks: [hotel_private, hotel_edge]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs: ["/tmp"]
+    logging:
+      driver: json-file
+      options: { max-size: "20m", max-file: "5" }
+  backup:
+    build:
+      context: ./ops
+      dockerfile: Dockerfile.backup
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL}
+      BACKUP_DIR: /backups
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-30}
+      BACKUP_ENCRYPTION_KEY: ${BACKUP_ENCRYPTION_KEY:?Set BACKUP_ENCRYPTION_KEY}
+      BACKUP_S3_BUCKET: ${BACKUP_S3_BUCKET:-}
+      BACKUP_S3_PREFIX: ${BACKUP_S3_PREFIX:-hotel-os}
+      AWS_DEFAULT_REGION: ${AWS_DEFAULT_REGION:-ap-south-1}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      AWS_ENDPOINT_URL: ${AWS_ENDPOINT_URL:-}
+    volumes:
+      - hotel_backups:/backups
+    depends_on:
+      database:
+        condition: service_healthy
+    networks: [hotel_private, hotel_edge]
+    security_opt: ["no-new-privileges:true"]
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    profiles: ["monitoring"]
+    restart: unless-stopped
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.path=/prometheus", "--storage.tsdb.retention.time=30d"]
+    volumes:
+      - ./ops/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./ops/monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - hotel_prometheus_data:/prometheus
+    depends_on: [backend, frontend, blackbox, alertmanager]
+    ports: ["127.0.0.1:9090:9090"]
+    networks: [hotel_edge]
+  blackbox:
+    image: prom/blackbox-exporter:v0.27.0
+    profiles: ["monitoring"]
+    restart: unless-stopped
+    command: ["--config.file=/etc/blackbox/blackbox.yml"]
+    volumes:
+      - ./ops/monitoring/blackbox.yml:/etc/blackbox/blackbox.yml:ro
+    networks: [hotel_edge]
+  alertmanager-config:
+    build:
+      context: ./ops/monitoring
+      dockerfile: Dockerfile.config-init
+    profiles: ["monitoring"]
+    restart: "no"
+    environment:
+      ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:?Set ALERT_WEBHOOK_URL for monitoring alerts}
+    command: ["/bin/sh", "-c", "envsubst '\u0024{ALERT_WEBHOOK_URL}' < /templates/alertmanager.yml > /config/alertmanager.yml"]
+    volumes:
+      - ./ops/monitoring/alertmanager.yml:/templates/alertmanager.yml:ro
+      - hotel_alertmanager_config:/config
+  alertmanager:
+    image: prom/alertmanager:v0.28.1
+    profiles: ["monitoring"]
+    restart: unless-stopped
+    command: ["--config.file=/etc/alertmanager/alertmanager.yml"]
+    volumes:
+      - hotel_alertmanager_config:/etc/alertmanager:ro
+      - hotel_alertmanager_data:/alertmanager
+    ports: ["127.0.0.1:9093:9093"]
+    depends_on:
+      alertmanager-config:
+        condition: service_completed_successfully
+    networks: [hotel_edge]
+  grafana:
+    image: grafana/grafana:11.6.0
+    profiles: ["monitoring"]
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Set GRAFANA_ADMIN_PASSWORD}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_SERVER_HTTP_ADDR: 0.0.0.0
+    volumes:
+      - hotel_grafana_data:/var/lib/grafana
+      - ./ops/monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+    depends_on: [prometheus]
+    ports: ["127.0.0.1:3300:3000"]
+    networks: [hotel_edge]
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:?Set NEXT_PUBLIC_API_URL}
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 5134
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "${WEB_BIND_ADDRESS:-127.0.0.1}:5134:5134"
+    networks: [hotel_edge]
+    security_opt: ["no-new-privileges:true"]
+    logging:
+      driver: json-file
+      options: { max-size: "20m", max-file: "5" }
+volumes:
+  hotel_postgres_data:
+  hotel_backups:
+  hotel_prometheus_data:
+  hotel_grafana_data:
+  hotel_alertmanager_data:
+  hotel_alertmanager_config:
+networks:
+  hotel_private:
+    internal: true
+  hotel_edge:

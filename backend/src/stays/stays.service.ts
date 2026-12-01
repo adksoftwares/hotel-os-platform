@@ -8,6 +8,8 @@ export class StaysService {
 
   async checkIn(propertyId: string, reservationId: string, roomId: string, staffId: string) {
     return this.prisma.$transaction(async (tx) => {
+      const property = await tx.property.findUnique({ where: { id: propertyId }, select: { currency: true } });
+      if (!property) throw new NotFoundException('Property not found');
       const reservation = await tx.reservation.findFirst({
         where: { id: reservationId, propertyId },
         include: { guest: true }
@@ -32,7 +34,7 @@ export class StaysService {
           propertyId,
           occupancyStatus: 'VACANT',
           operationalStatus: 'AVAILABLE',
-          housekeepingStatus: 'CLEAN'
+          housekeepingStatus: { in: ['CLEAN', 'INSPECTED', 'READY'] }
         },
         data: { occupancyStatus: 'OCCUPIED' }
       });
@@ -54,7 +56,7 @@ export class StaysService {
           propertyId,
           folioNumber,
           guestId: reservation.guestId,
-          currency: 'USD',
+          currency: property.currency,
           status: 'OPEN'
         }
       });

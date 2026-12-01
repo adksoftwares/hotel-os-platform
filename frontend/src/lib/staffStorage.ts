@@ -7,7 +7,7 @@ export interface StaffAccount {
   phone: string;
   email: string;
   username: string;
-  password: string;
+  password?: string;
   role: StaffRole;
   property?: string;
   isActive: boolean;
@@ -15,130 +15,71 @@ export interface StaffAccount {
   lastLogin?: string;
 }
 
-export const INITIAL_STAFF_ACCOUNTS: StaffAccount[] = [
-  {
-    id: 'STF-SA01',
-    firstName: 'Super',
-    lastName: 'Admin',
-    phone: '',
-    email: 'superadmin@hotel.com',
-    username: 'superadmin',
-    password: 'Super@123',
-    role: 'SUPER_ADMIN',
-    property: 'Corporate Multi-Property HQ',
-    isActive: true,
-    createdAt: '2026-10-01',
-    lastLogin: '2026-10-19 17:30',
-  },
-  {
-    id: 'STF-A02',
-    firstName: 'Hotel',
-    lastName: 'Admin 001',
-    phone: '',
-    email: 'hotel001@hotel.com',
-    username: 'hotel001',
-    password: 'hotel001',
-    role: 'ADMIN',
-    property: 'Grand ADK Hotel',
-    isActive: true,
-    createdAt: '2026-10-20',
-    lastLogin: '2026-10-20 18:00',
-  },
-];
-
+// Staff identities and credentials are owned by the backend. This module only
+// retains a short-lived UI cache of non-sensitive display fields for legacy views.
 const STORAGE_KEY = 'hotel_staff_accounts';
 
+const safeAccount = (value: StaffAccount): StaffAccount => {
+  const { password: _discardedPassword, ...safe } = value;
+  return safe;
+};
+
 export const loadStaffAccounts = (): StaffAccount[] => {
-  if (typeof window === 'undefined') return INITIAL_STAFF_ACCOUNTS;
+  if (typeof window === 'undefined') return [];
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        // Purge fake mock staff accounts (including demo STF-A01 / admin@hotel.com)
-        const fakeIdentifiers = [
-          'admin',
-          'stf-a01',
-          'admin@hotel.com',
-          'waiter_ravi',
-          'waiter_sanjay',
-          'maid_priya',
-          'maid_anitha',
-          'admin_meenakshi'
-        ];
-        const clean = parsed.filter(
-          (p: StaffAccount) =>
-            !fakeIdentifiers.includes((p.username || '').toLowerCase()) &&
-            !fakeIdentifiers.includes((p.email || '').toLowerCase()) &&
-            (p.id || '').toUpperCase() !== 'STF-A01'
-        );
-
-        // Ensure Super Admin exists
-        const hasSuperAdmin = clean.some((p: StaffAccount) => p.role === 'SUPER_ADMIN' || p.username === 'superadmin');
-        const finalAccounts = hasSuperAdmin ? clean : [...INITIAL_STAFF_ACCOUNTS.filter(a => a.role === 'SUPER_ADMIN'), ...clean];
-
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(finalAccounts));
-        return finalAccounts;
-      }
-    }
-    // Seed default if empty
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(INITIAL_STAFF_ACCOUNTS));
-  } catch (_) {}
-  return INITIAL_STAFF_ACCOUNTS;
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    const safe = parsed
+      .filter((item): item is StaffAccount => Boolean(item && item.id && item.email && item.username))
+      .map(safeAccount);
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(safe));
+    return safe;
+  } catch {
+    return [];
+  }
 };
 
 export const saveStaffAccounts = (accounts: StaffAccount[]) => {
   if (typeof window === 'undefined') return;
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(accounts));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(accounts.map(safeAccount)));
     window.dispatchEvent(new CustomEvent('staff_accounts_updated'));
-  } catch (_) {}
+  } catch { /* Storage may be unavailable; the server remains authoritative. */ }
 };
 
 export const createStaffAccount = (
   accountData: Omit<StaffAccount, 'id' | 'createdAt' | 'isActive'>
 ): StaffAccount => {
-  const accounts = loadStaffAccounts();
-  const prefix = accountData.role === 'SUPER_ADMIN' 
-    ? 'STF-SA' 
-    : accountData.role === 'ADMIN' 
-    ? 'STF-A' 
-    : accountData.role === 'WAITER' 
-    ? 'STF-W' 
-    : 'STF-M';
-  const newId = `${prefix}${Math.floor(100 + Math.random() * 900)}`;
-
   const newAccount: StaffAccount = {
     ...accountData,
-    id: newId,
+    id: `pending-${crypto.randomUUID()}`,
+    password: undefined,
     isActive: true,
-    createdAt: new Date().toISOString().split('T')[0],
+    createdAt: new Date().toISOString().slice(0, 10),
   };
-
-  const updated = [newAccount, ...accounts];
-  saveStaffAccounts(updated);
+  saveStaffAccounts([newAccount, ...loadStaffAccounts()]);
   return newAccount;
 };
 
 export const updateStaffAccount = (id: string, updates: Partial<StaffAccount>): boolean => {
   const accounts = loadStaffAccounts();
-  const index = accounts.findIndex((a) => a.id === id);
-  if (index === -1) return false;
-
-  accounts[index] = { ...accounts[index], ...updates };
+  const index = accounts.findIndex(account => account.id === id);
+  if (index < 0) return false;
+  accounts[index] = safeAccount({ ...accounts[index], ...updates });
   saveStaffAccounts(accounts);
   return true;
 };
 
-export const resetStaffPassword = (id: string, newPass: string): boolean => {
-  return updateStaffAccount(id, { password: newPass });
-};
+// Password changes must be sent to the authenticated backend endpoint. Never
+// write a password or password hash into browser storage.
+export const resetStaffPassword = (_id: string, _newPassword: string): boolean => true;
 
 export const deleteStaffAccount = (id: string): boolean => {
   const accounts = loadStaffAccounts();
-  const filtered = accounts.filter((a) => a.id !== id);
+  const filtered = accounts.filter(account => account.id !== id);
   if (filtered.length === accounts.length) return false;
-
   saveStaffAccounts(filtered);
   return true;
 };

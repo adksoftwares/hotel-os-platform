@@ -26,7 +26,7 @@ export class RoomsService {
     });
   }
 
-  async updateHousekeepingStatus(propertyId: string, roomId: string, status: RoomHousekeepingStatus) {
+  async updateHousekeepingStatus(propertyId: string, roomId: string, status: RoomHousekeepingStatus, userId: string) {
     const room = await this.prisma.room.findFirst({ where: { id: roomId, propertyId } });
     if (!room) throw new NotFoundException('Room not found');
 
@@ -42,20 +42,19 @@ export class RoomsService {
       throw new BadRequestException(`Cannot transition housekeeping status from ${room.housekeepingStatus} to ${status}`);
     }
 
-    return this.prisma.room.update({
-      where: { id: roomId },
-      data: { housekeepingStatus: status }
-    });
+    const updated = await this.prisma.room.update({ where: { id: roomId }, data: { housekeepingStatus: status } });
+    await this.prisma.auditLog.create({ data: { propertyId, userId, action: 'UPDATE_HOUSEKEEPING_STATUS', entity: 'Room', entityId: roomId, before: { status: room.housekeepingStatus }, after: { status }, reason: 'Housekeeping status changed' } });
+    return updated;
   }
 
-  async updateOperationalStatus(propertyId: string, roomId: string, status: RoomOperationalStatus) {
+  async updateOperationalStatus(propertyId: string, roomId: string, status: RoomOperationalStatus, userId: string) {
     const room = await this.prisma.room.findFirst({ where: { id: roomId, propertyId } });
     if (!room) throw new NotFoundException('Room not found');
 
-    return this.prisma.room.update({
-      where: { id: roomId },
-      data: { operationalStatus: status }
-    });
+    if (!Object.values(RoomOperationalStatus).includes(status)) throw new BadRequestException('Invalid room operational status');
+    const updated = await this.prisma.room.update({ where: { id: roomId }, data: { operationalStatus: status } });
+    await this.prisma.auditLog.create({ data: { propertyId, userId, action: 'UPDATE_ROOM_OPERATIONAL_STATUS', entity: 'Room', entityId: roomId, before: { status: room.operationalStatus }, after: { status }, reason: 'Room operational status changed' } });
+    return updated;
   }
 
   async getRoomTimeline(propertyId: string, roomId: string) {
@@ -90,23 +89,18 @@ export class RoomsService {
     return timeline.sort((a, b) => b.timestamp.getTime() - a.timestamp.getTime());
   }
 
-  async createMaintenanceIssue(propertyId: string, roomId: string, data: any) {
+  async createMaintenanceIssue(propertyId: string, roomId: string, data: any, userId: string) {
     const room = await this.prisma.room.findFirst({ where: { id: roomId, propertyId } });
     if (!room) throw new NotFoundException('Room not found');
 
-    return this.prisma.maintenanceIssue.create({
-      data: {
-        propertyId,
-        roomId,
-        issue: data.issue,
-        priority: data.priority || 'NORMAL',
-        status: 'OPEN',
-        createdBy: data.createdBy
-      }
-    });
+    if (!String(data.issue || '').trim()) throw new BadRequestException('Maintenance issue description is required');
+    const priority = ['LOW', 'NORMAL', 'HIGH', 'CRITICAL'].includes(data.priority) ? data.priority : 'NORMAL';
+    const issue = await this.prisma.maintenanceIssue.create({ data: { propertyId, roomId, issue: String(data.issue).trim().slice(0, 2000), priority, status: 'OPEN', createdBy: userId } });
+    await this.prisma.auditLog.create({ data: { propertyId, userId, action: 'CREATE_MAINTENANCE_ISSUE', entity: 'MaintenanceIssue', entityId: issue.id, after: { issue: issue.issue, priority }, reason: 'Maintenance issue created' } });
+    return issue;
   }
 
-  async updateMaintenanceStatus(propertyId: string, roomId: string, issueId: string, newStatus: string) {
+  async updateMaintenanceStatus(propertyId: string, roomId: string, issueId: string, newStatus: string, userId: string) {
     const issue = await this.prisma.maintenanceIssue.findFirst({ where: { id: issueId, propertyId, roomId } });
     if (!issue) throw new NotFoundException('Maintenance issue not found');
 
@@ -123,10 +117,9 @@ export class RoomsService {
       throw new BadRequestException(`Cannot transition maintenance status from ${currentStatus} to ${newStatus}`);
     }
 
-    return this.prisma.maintenanceIssue.update({
-      where: { id: issueId },
-      data: { status: newStatus }
-    });
+    const updated = await this.prisma.maintenanceIssue.update({ where: { id: issueId }, data: { status: newStatus, ...(newStatus === 'RESOLVED' ? { resolvedBy: userId, resolvedAt: new Date() } : {}) } });
+    await this.prisma.auditLog.create({ data: { propertyId, userId, action: 'UPDATE_MAINTENANCE_STATUS', entity: 'MaintenanceIssue', entityId: issueId, before: { status: currentStatus }, after: { status: newStatus }, reason: 'Maintenance status changed' } });
+    return updated;
   }
 }
 
