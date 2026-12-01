@@ -18,9 +18,13 @@ export class OrganizationsService {
     if (!propertyId) throw new ForbiddenException('Select a hotel property first');
     const property = await this.prisma.property.findUnique({ where: { id: propertyId }, select: { id: true, name: true, organizationId: true, isActive: true } });
     if (!property?.isActive || !property.organizationId) throw new NotFoundException('This hotel is not part of a hotel group');
-    const membership = await this.prisma.organizationMembership.findUnique({
-      where: { organizationId_userId: { organizationId: property.organizationId, userId: user.id } },
-    });
+    const [membership, organization] = await Promise.all([
+      this.prisma.organizationMembership.findUnique({
+        where: { organizationId_userId: { organizationId: property.organizationId, userId: user.id } },
+      }),
+      this.prisma.organization.findUnique({ where: { id: property.organizationId }, select: { status: true } }),
+    ]);
+    if (organization?.status !== 'ACTIVE') throw new ForbiddenException('This hotel group is currently suspended');
     if (!membership?.isActive || !GROUP_ROLES.has(membership.role)) throw new ForbiddenException('Active hotel-group membership required');
     return { property, organizationId: property.organizationId, membership };
   }
@@ -204,7 +208,10 @@ export class OrganizationsService {
       if (ctx.membership.role !== 'GROUP_OWNER' && role === 'GROUP_ADMIN') throw new ForbiddenException('Only the group owner can appoint another group administrator');
       data.role = role;
     }
-    if (body.isActive !== undefined) data.isActive = Boolean(body.isActive);
+    if (body.isActive !== undefined) {
+      if (typeof body.isActive !== 'boolean') throw new BadRequestException('isActive must be a boolean');
+      data.isActive = body.isActive;
+    }
     if (!Object.keys(data).length) throw new BadRequestException('Provide a role or isActive change');
     return this.prisma.organizationMembership.update({ where: { id: target.id }, data });
   }
@@ -250,11 +257,16 @@ export class OrganizationsService {
       const updated = await tx.property.updateMany({ where: { id: invitation.propertyId, organizationId: null, isActive: true }, data: { organizationId: invitation.organizationId } });
       if (updated.count !== 1) throw new ConflictException('Hotel is already linked to a group or is inactive');
       await tx.organizationPropertyInvitation.update({ where: { id: invitation.id }, data: { acceptedAt: new Date() } });
-      await tx.organizationMembership.upsert({
+      const existingMembership = await tx.organizationMembership.findUnique({
         where: { organizationId_userId: { organizationId: invitation.organizationId, userId: user.id } },
-        create: { organizationId: invitation.organizationId, userId: user.id, role: 'GROUP_MANAGER', isActive: true },
-        update: { role: 'GROUP_MANAGER', isActive: true },
       });
+      if (existingMembership) {
+        await tx.organizationMembership.update({ where: { id: existingMembership.id }, data: { isActive: true } });
+      } else {
+        await tx.organizationMembership.create({
+          data: { organizationId: invitation.organizationId, userId: user.id, role: 'GROUP_MANAGER', isActive: true },
+        });
+      }
       return tx.property.findUnique({ where: { id: invitation.propertyId }, select: { id: true, name: true, organizationId: true } });
     }, { isolationLevel: 'Serializable' });
     const access_token = await this.jwt.signAsync({
