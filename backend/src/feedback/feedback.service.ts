@@ -23,7 +23,7 @@ export class FeedbackService {
       const guest = await this.prisma.guest.findFirst({ where: { id: body.guestId, propertyId } });
       if (!guest) throw new NotFoundException('Guest not found in this property');
     }
-    return this.prisma.guestFeedback.create({ data: {
+    const created = await this.prisma.guestFeedback.create({ data: {
       propertyId, guestId: body.guestId || null, stayId: body.stayId || null,
       reservationId: body.reservationId || null, rating,
       category: String(body.category || 'GENERAL').slice(0, 40),
@@ -32,23 +32,29 @@ export class FeedbackService {
       source: String(body.source || 'IN_HOUSE').slice(0, 40),
       status: 'NEW',
     }});
+    await this.prisma.auditLog.create({ data: { propertyId, userId, action: 'CREATE_GUEST_FEEDBACK', entity: 'GuestFeedback', entityId: created.id, after: { rating, category: created.category, status: created.status }, reason: 'Guest feedback recorded' } });
+    return created;
   }
 
   async respond(propertyId: string, userId: string, id: string, body: any) {
     const feedback = await this.prisma.guestFeedback.findFirst({ where: { id, propertyId } });
     if (!feedback) throw new NotFoundException('Feedback not found');
     if (!body.response?.trim()) throw new BadRequestException('Response is required');
-    return this.prisma.guestFeedback.update({ where: { id }, data: {
+    const updated = await this.prisma.guestFeedback.update({ where: { id }, data: {
       response: body.response.trim().slice(0, 5000), respondedBy: userId,
       respondedAt: new Date(), status: 'RESPONDED',
     }});
+    await this.prisma.auditLog.create({ data: { propertyId, userId, action: 'RESPOND_GUEST_FEEDBACK', entity: 'GuestFeedback', entityId: id, before: { status: feedback.status }, after: { status: updated.status }, reason: 'Management response recorded' } });
+    return updated;
   }
 
-  async moderate(propertyId: string, id: string, body: any) {
+  async moderate(propertyId: string, userId: string, id: string, body: any) {
     const feedback = await this.prisma.guestFeedback.findFirst({ where: { id, propertyId } });
     if (!feedback) throw new NotFoundException('Feedback not found');
     const allowed = ['NEW', 'REVIEWED', 'RESPONDED', 'ARCHIVED'];
     if (!allowed.includes(body.status)) throw new BadRequestException('Invalid feedback status');
-    return this.prisma.guestFeedback.update({ where: { id }, data: { status: body.status, isPublic: body.isPublic === true }});
+    const updated = await this.prisma.guestFeedback.update({ where: { id }, data: { status: body.status, isPublic: body.isPublic === true }});
+    await this.prisma.auditLog.create({ data: { propertyId, userId, action: 'MODERATE_GUEST_FEEDBACK', entity: 'GuestFeedback', entityId: id, before: { status: feedback.status, isPublic: feedback.isPublic }, after: { status: updated.status, isPublic: updated.isPublic }, reason: 'Feedback moderation' } });
+    return updated;
   }
 }
