@@ -30,7 +30,7 @@ export class AuthService {
     const username = user.username || user.email.split('@')[0];
     return {
       access_token: await this.jwtService.signAsync({
-        sub: user.id, email: user.email, username, role: user.role, propertyId: user.propertyId,
+        sub: user.id, email: user.email, username, role: user.role, accountRole: user.role, propertyId: user.propertyId,
       }),
       user: {
         id: user.id, email: user.email, username, firstName: user.firstName,
