@@ -79,3 +79,5 @@ CREATE TABLE "KeycardCredential" (
 "validUntil" TIMESTAMP(3) NOT NULL, "revokedAt" TIMESTAMP(3), "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 CONSTRAINT "KeycardCredential_pkey" PRIMARY KEY ("id"));
 CREATE INDEX "KeycardCredential_propertyId_stayId_idx" ON "KeycardCredential"("propertyId","stayId");
+
+CREATE UNIQUE INDEX "CashierShift_one_open_per_cashier" ON "CashierShift"("propertyId", "cashierId") WHERE "status" = 'OPEN';
