@@ -1,0 +1,71 @@
+services:
+  database:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    volumes:
+      - hotel_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U "$$${POSTGRES_USER}" -d "$$${POSTGRES_DB}""]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [hotel_private]
+    security_opt: ["no-new-privileges:true"]
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 3001
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
+      WEB_ORIGIN: ${WEB_ORIGIN:?Set WEB_ORIGIN}
+      INTEGRATION_PAYHERE_TOKEN: ${INTEGRATION_PAYHERE_TOKEN:-}
+      INTEGRATION_PAYHERE_WEBHOOK_SECRET: ${INTEGRATION_PAYHERE_WEBHOOK_SECRET:-}
+      INTEGRATION_STRIPE_TOKEN: ${INTEGRATION_STRIPE_TOKEN:-}
+      INTEGRATION_STRIPE_WEBHOOK_SECRET: ${INTEGRATION_STRIPE_WEBHOOK_SECRET:-}
+    depends_on:
+      database:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 45s
+    networks: [hotel_private, hotel_edge]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs: ["/tmp"]
+    logging:
+      driver: json-file
+      options: { max-size: "20m", max-file: "5" }
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:?Set NEXT_PUBLIC_API_URL}
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 5134
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "${WEB_BIND_ADDRESS:-127.0.0.1}:5134:5134"
+    networks: [hotel_edge]
+    security_opt: ["no-new-privileges:true"]
+    logging:
+      driver: json-file
+      options: { max-size: "20m", max-file: "5" }
+volumes:
+  hotel_postgres_data:
+networks:
+  hotel_private:
+    internal: true
+  hotel_edge:
