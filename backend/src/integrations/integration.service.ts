@@ -18,6 +18,41 @@ export class IntegrationService {
     if (!token) throw new ServiceUnavailableException('Provider credential is not present in the server secret environment');
     return { row, config, baseUrl: baseUrl.replace(/\/$/, ''), token };
   }
+
+  async verifyWhatsAppWebhook(mode: string, token: string, challenge: string) {
+    const expected = process.env.INTEGRATION_WHATSAPP_VERIFY_TOKEN;
+    if (mode !== 'subscribe' || !expected || !token || token !== expected) throw new BadRequestException('WhatsApp webhook verification failed');
+    return challenge;
+  }
+  async whatsappWebhook(rawBody: Buffer | undefined, signature: string, payload: any) {
+    const secret = process.env.INTEGRATION_WHATSAPP_APP_SECRET;
+    if (!secret || !rawBody || !signature) throw new BadRequestException('WhatsApp app secret, raw body or signature is missing');
+    const expected = 'sha256=' + createHmac('sha256', secret).update(rawBody).digest('hex');
+    const a = Buffer.from(expected); const b = Buffer.from(signature);
+    if (a.length !== b.length || !timingSafeEqual(a,b)) throw new BadRequestException('Invalid WhatsApp webhook signature');
+    let processed = 0;
+    for (const entry of payload.entry || []) for (const change of entry.changes || []) {
+      const value = change.value || {};
+      for (const status of value.statuses || []) {
+        const messageId = String(status.id || '');
+        const state = String(status.status || '').toUpperCase();
+        if (!messageId || !['SENT','DELIVERED','READ','FAILED'].includes(state)) continue;
+        const updated = await this.prisma.messageDelivery.updateMany({
+          where: { provider: 'whatsapp-cloud', providerRef: messageId },
+          data: { status: state, ...(state === 'FAILED' ? { error: String(status.errors?.[0]?.title || 'WhatsApp delivery failed').slice(0,500) } : {}) },
+        });
+        if (updated.count) processed += updated.count;
+        const externalId = messageId + ':' + state;
+        await this.prisma.integrationEvent.upsert({
+          where: { provider_category_externalId: { provider: 'whatsapp-cloud', category: 'MESSAGING', externalId } },
+          create: { provider: 'whatsapp-cloud', category: 'MESSAGING', externalId, eventType: 'MESSAGE_' + state, status: 'PROCESSED', payload: { messageId, state }, processedAt: new Date() },
+          update: { status: 'PROCESSED', processedAt: new Date() },
+        });
+      }
+    }
+    return { accepted: true, updatedDeliveries: processed };
+  }
+
   async list(propertyId: string, isSuperAdmin: boolean) {
     return this.prisma.providerIntegration.findMany({ where: isSuperAdmin ? {} : { propertyId }, select: { id:true, propertyId:true, provider:true, category:true, status:true, config:true, lastVerifiedAt:true, createdAt:true, updatedAt:true } });
   }
