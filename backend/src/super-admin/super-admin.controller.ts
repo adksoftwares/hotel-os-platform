@@ -14,13 +14,13 @@ export class SuperAdminController {
   }
 
   @Post('properties')
-  createProperty(@Body() body: any) {
-    return this.service.createProperty(body);
+  createProperty(@AuthUser() user: any, @Body() body: any) {
+    return this.service.createProperty(body, user.id);
   }
 
   @Patch('properties/:propertyId')
-  updateProperty(@Param('propertyId') propertyId: string, @Body() body: any) {
-    return this.service.updateProperty(propertyId, body);
+  updateProperty(@AuthUser() user: any, @Param('propertyId') propertyId: string, @Body() body: any) {
+    return this.service.updateProperty(propertyId, body, user.id);
   }
 
   @Get('support-sessions')
