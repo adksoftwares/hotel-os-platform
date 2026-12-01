@@ -164,13 +164,20 @@ export class OrganizationsService {
     const organization = await this.prisma.organization.findUnique({ where: { id: ctx.organizationId }, select: { name: true } });
     const configuredAcceptUrl = this.config.get<string>('INVITATION_ACCEPT_URL');
     const webOrigin = this.config.get<string>('WEB_ORIGIN')?.split(',')[0]?.trim();
-    const baseUrl = configuredAcceptUrl || (webOrigin ? `${webOrigin.replace(/\\/$/, '')}/accept-invitation` : null);
+    const baseUrl = configuredAcceptUrl || (webOrigin ? `${webOrigin.replace(/\/$/, '')}/accept-invitation` : null);
     if (!baseUrl) {
       await this.prisma.organizationInvitation.update({ where: { id: invitation.id }, data: { revokedAt: new Date() } });
       throw new ServiceUnavailableException('Set INVITATION_ACCEPT_URL or WEB_ORIGIN before sending invitations');
     }
-    const invitationUrl = new URL(baseUrl);
-    invitationUrl.searchParams.set('token', rawToken);
+    let invitationUrl: URL;
+    try {
+      invitationUrl = new URL(baseUrl);
+      if (!['https:', 'http:'].includes(invitationUrl.protocol) || (process.env.NODE_ENV === 'production' && invitationUrl.protocol !== 'https:')) throw new Error('Invalid invitation URL protocol');
+      invitationUrl.searchParams.set('token', rawToken);
+    } catch {
+      await this.prisma.organizationInvitation.update({ where: { id: invitation.id }, data: { revokedAt: new Date() } });
+      throw new BadRequestException('INVITATION_ACCEPT_URL must be a valid HTTP(S) frontend URL (HTTPS in production)');
+    }
     try {
       const delivery = await this.deliverInvitation(email, organization?.name || 'your hotel group', role, invitationUrl.toString());
       return {
