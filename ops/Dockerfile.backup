@@ -1,0 +1,6 @@
+FROM postgres:16-alpine
+RUN apk add --no-cache openssl gzip
+WORKDIR /scripts
+COPY backup-postgres.sh /scripts/backup-postgres.sh
+RUN chmod 0755 /scripts/backup-postgres.sh
+CMD ["sh","-c","while true; do /scripts/backup-postgres.sh; sleep 86400; done"]
