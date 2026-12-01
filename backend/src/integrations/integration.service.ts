@@ -123,7 +123,7 @@ export class IntegrationService {
   async sendMessage(propertyId: string, body: any) {
     if (!body.recipient || !body.template) throw new BadRequestException('Recipient and template are required');
     const provider = String(body.provider || '').toLowerCase();
-    if (provider === 'whatsapp-cloud' && (!/^\\+?[1-9]\\d{7,14}$/.test(String(body.recipient)) || !/^[a-z0-9_]{1,512}$/.test(String(body.template)))) throw new BadRequestException('WhatsApp recipient must be an international phone number and template must be an approved template name');
+    if (provider === 'whatsapp-cloud' && (!/^\+?[1-9]\d{7,14}$/.test(String(body.recipient)) || !/^[a-z0-9_]{1,512}$/.test(String(body.template)))) throw new BadRequestException('WhatsApp recipient must be an international phone number and template must be an approved template name');
     const delivery = await this.prisma.messageDelivery.create({ data: { propertyId, provider, channel: String(body.channel || 'WHATSAPP').toUpperCase(), recipient: String(body.recipient).slice(0,160), template: String(body.template).slice(0,100), status: 'QUEUED' } });
     try {
       let result: any;
@@ -136,7 +136,7 @@ export class IntegrationService {
         if (!/^v\d+\.\d+$/.test(version) || configuredHost !== 'graph.facebook.com') throw new ServiceUnavailableException('WhatsApp Cloud API base URL must use graph.facebook.com and a supported Graph API version');
         const response = await fetch(`https://graph.facebook.com/${version}/${phoneNumberId}/messages`, {
           method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-          body: JSON.stringify({ messaging_product: 'whatsapp', recipient_type: 'individual', to: String(body.recipient).replace(/^\\+/, ''), type: 'template', template: { name: body.template, language: { code: body.language || 'en' }, ...(Array.isArray(body.components) ? { components: body.components } : {}) } }),
+          body: JSON.stringify({ messaging_product: 'whatsapp', recipient_type: 'individual', to: String(body.recipient).replace(/^\+/, ''), type: 'template', template: { name: body.template, language: { code: body.language || 'en' }, ...(Array.isArray(body.components) ? { components: body.components } : {}) } }),
           signal: AbortSignal.timeout(15000),
         }).catch(() => { throw new BadGatewayException('WhatsApp Cloud API could not be reached'); });
         const data = await response.json().catch(() => ({}));
