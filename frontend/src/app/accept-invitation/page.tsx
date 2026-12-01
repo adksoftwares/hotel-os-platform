@@ -85,7 +85,7 @@ export default function AcceptInvitationPage() {
         </label>
         <button disabled={loading || !token} className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-700 px-4 py-3.5 text-sm font-bold text-white transition hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-50">{loading?'Creating secure account…':'Create account & accept invitation'}<ArrowRight className="h-4 w-4"/></button>
         <p className="text-center text-xs text-slate-500">The email address and group access are verified against your one-time invitation.</p>
-        <p className="text-center text-xs text-slate-500">Already have a Hotel OS account? <Link href="/login" className="font-semibold text-emerald-700 hover:underline">Sign in to accept</Link>.</p>
+        <p className="text-center text-xs text-slate-500">Already have a Hotel OS account? <Link href={`/login?inviteToken=${encodeURIComponent(token)}`} className="font-semibold text-emerald-700 hover:underline">Sign in to accept</Link>.</p>
       </form>}
     </section>
   </main>;
