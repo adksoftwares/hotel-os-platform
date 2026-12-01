@@ -15,6 +15,8 @@ export default function Login() {
   const handleLogin = async (event:FormEvent<HTMLFormElement>) => {
     event.preventDefault(); setError(''); setLoading(true);
     try {
+      // Remove legacy browser-cached staff credentials; authentication is server-owned.
+      localStorage.removeItem('hotel_staff_accounts');
       const base=(process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001').replace(/\/$/,'');
       const response=await fetch(`${base}/auth/login`,{
         method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},
