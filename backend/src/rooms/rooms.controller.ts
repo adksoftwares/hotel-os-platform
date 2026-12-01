@@ -1,5 +1,6 @@
 import { Controller, Get, Param, Patch, Body, Post, Req, ForbiddenException } from '@nestjs/common';
 import { RoomsService } from './rooms.service.js';
+import { Roles } from '../auth/decorators/roles.decorator.js';
 import { RoomHousekeepingStatus, RoomOperationalStatus } from '@prisma/client';
 
 function assertPropertyAccess(req: any, propertyId: string) {
@@ -12,12 +13,14 @@ function assertPropertyAccess(req: any, propertyId: string) {
 export class RoomsController {
   constructor(private readonly roomsService: RoomsService) {}
 
+  @Roles('SUPER_ADMIN', 'ADMIN', 'FRONT_OFFICE', 'RECEPTIONIST', 'RESERVATIONS', 'HOUSEKEEPING', 'MAID', 'MAINTENANCE')
   @Get()
   getRooms(@Req() req: any, @Param('propertyId') propertyId: string) {
     assertPropertyAccess(req, propertyId);
     return this.roomsService.getRooms(propertyId);
   }
 
+  @Roles('SUPER_ADMIN', 'ADMIN', 'HOUSEKEEPING', 'MAID')
   @Patch(':roomId/housekeeping')
   updateHousekeepingStatus(
     @Req() req: any,
@@ -29,6 +32,7 @@ export class RoomsController {
     return this.roomsService.updateHousekeepingStatus(propertyId, roomId, status);
   }
 
+  @Roles('SUPER_ADMIN', 'ADMIN', 'MAINTENANCE')
   @Patch(':roomId/operational')
   updateOperationalStatus(
     @Req() req: any,
@@ -40,6 +44,7 @@ export class RoomsController {
     return this.roomsService.updateOperationalStatus(propertyId, roomId, status);
   }
 
+  @Roles('SUPER_ADMIN', 'ADMIN', 'FRONT_OFFICE', 'RECEPTIONIST', 'HOUSEKEEPING', 'MAID', 'MAINTENANCE')
   @Get(':roomId/timeline')
   getRoomTimeline(
     @Req() req: any,
@@ -50,6 +55,7 @@ export class RoomsController {
     return this.roomsService.getRoomTimeline(propertyId, roomId);
   }
 
+  @Roles('SUPER_ADMIN', 'ADMIN', 'MAINTENANCE')
   @Post(':roomId/maintenance')
   createMaintenanceIssue(
     @Req() req: any,
@@ -61,6 +67,7 @@ export class RoomsController {
     return this.roomsService.createMaintenanceIssue(propertyId, roomId, data);
   }
 
+  @Roles('SUPER_ADMIN', 'ADMIN', 'MAINTENANCE')
   @Patch(':roomId/maintenance/:issueId/status')
   updateMaintenanceStatus(
     @Req() req: any,
