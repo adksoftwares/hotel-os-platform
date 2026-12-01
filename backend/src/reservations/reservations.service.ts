@@ -61,28 +61,34 @@ export class ReservationsService {
           throw new ConflictException(`Room ${room.roomNumber} is already booked for these dates`);
         }
       } else {
-        // 4. If only room type is requested, check if we have enough inventory for this room type
-        // Total rooms of this type
-        const totalRooms = await tx.room.count({
-          where: { propertyId, roomTypeId, operationalStatus: 'AVAILABLE' }
+        // Find an actual room that remains free for the entire requested interval.
+        // Counting all overlapping reservations can reject valid staggered bookings.
+        const candidateRooms = await tx.room.findMany({
+          where: { propertyId, roomTypeId, operationalStatus: 'AVAILABLE' },
+          select: { id: true }
         });
+        if (candidateRooms.length === 0) {
+          throw new ConflictException(`No available rooms of type ${roomType.name}`);
+        }
 
-        // Overlapping reservations for this room type
-        const overlappingCount = await tx.reservation.count({
+        const overlapping = await tx.reservation.findMany({
           where: {
             propertyId,
-            roomTypeId,
+            roomId: { in: candidateRooms.map(room => room.id) },
             status: { notIn: ['CANCELLED', 'NO_SHOW', 'CHECKED_OUT'] },
             AND: [
               { expectedCheckIn: { lt: expectedCheckOut } },
               { expectedCheckOut: { gt: expectedCheckIn } }
             ]
-          }
+          },
+          select: { roomId: true }
         });
-
-        if (overlappingCount >= totalRooms) {
+        const occupiedRoomIds = new Set(overlapping.map(reservation => reservation.roomId).filter(Boolean));
+        const availableRoom = candidateRooms.find(room => !occupiedRoomIds.has(room.id));
+        if (!availableRoom) {
           throw new ConflictException(`No available rooms of type ${roomType.name} for these dates`);
         }
+        roomId = availableRoom.id;
       }
 
       // 5. Create Reservation
