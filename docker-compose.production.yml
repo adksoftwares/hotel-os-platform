@@ -76,7 +76,7 @@ services:
     depends_on:
       database:
         condition: service_healthy
-    networks: [hotel_private]
+    networks: [hotel_private, hotel_edge]
     security_opt: ["no-new-privileges:true"]
   prometheus:
     image: prom/prometheus:v3.5.0
