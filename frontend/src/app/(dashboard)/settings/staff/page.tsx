@@ -11,10 +11,13 @@ import {
 import { useToast } from '@/components/ui/Toast';
 import { StaffAccount, StaffRole } from '@/lib/staffStorage';
 
+type PropertyOption = { id: string; name: string; isActive: boolean };
+
 export default function StaffManagementPage() {
   const { toast } = useToast();
   const [activeTab, setActiveTab] = useState<'ADMIN' | 'WAITER' | 'MAID'>('ADMIN');
   const [staffList, setStaffList] = useState<StaffAccount[]>([]);
+  const [propertyOptions, setPropertyOptions] = useState<PropertyOption[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [currentUserRole, setCurrentUserRole] = useState<StaffRole>('ADMIN');
 
@@ -65,6 +68,11 @@ export default function StaffManagementPage() {
       if (!res.ok) throw new Error('Unable to load staff from the server');
       const remoteUsers: StaffAccount[] = await res.json();
       setStaffList(Array.isArray(remoteUsers) ? remoteUsers : []);
+      const signedInUser = JSON.parse(localStorage.getItem('user') || '{}');
+      if (signedInUser.role === 'SUPER_ADMIN') {
+        const propertyRes = await fetch(`${apiBase}/super-admin/properties`, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' });
+        if (propertyRes.ok) setPropertyOptions((await propertyRes.json()).filter((property: PropertyOption) => property.isActive));
+      }
     } catch {
       setStaffList([]);
       toast('Staff records could not be loaded from the hotel server.', 'error');
@@ -128,7 +136,7 @@ export default function StaffManagementPage() {
       username: '',
       password: '',
       role: activeTab,
-      property: 'Main Hotel Property',
+      property: propertyOptions[0]?.name || 'Grand ADK Hotel',
     });
     setShowPassText(false);
     setShowCreateModal(true);
@@ -692,30 +700,24 @@ export default function StaffManagementPage() {
                 <label className="block font-semibold text-slate-700 mb-1">
                   Assigned Hotel Property / Branch {formData.role === 'ADMIN' ? '*' : '(Optional)'}
                 </label>
-                <input
-                  type="text"
-                  required={formData.role === 'ADMIN'}
-                  placeholder="e.g. Grand ADK Hotel"
-                  value={formData.property}
-                  onChange={(e) => setFormData({ ...formData, property: e.target.value })}
-                  className="hotel-input text-xs"
-                />
-                <div className="flex flex-wrap gap-1.5 mt-1.5">
-                  <span className="text-[10px] text-slate-400 font-medium mr-1">Quick Suggestions:</span>
-                  {[
-                    'Grand ADK Hotel - Main Property',
-                    'Grand ADK Hotel - Executive Wing'
-                  ].map((prop) => (
-                    <button
-                      key={prop}
-                      type="button"
-                      onClick={() => setFormData({ ...formData, property: prop })}
-                      className="text-[10px] px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-600 hover:text-slate-900 transition-colors"
-                    >
-                      {prop}
-                    </button>
-                  ))}
-                </div>
+                {currentUserRole === 'SUPER_ADMIN' && propertyOptions.length > 0 ? (
+                  <select
+                    required={formData.role !== 'SUPER_ADMIN'}
+                    value={formData.property}
+                    onChange={(e) => setFormData({ ...formData, property: e.target.value })}
+                    className="hotel-input text-xs"
+                  >
+                    <option value="">Select a property</option>
+                    {propertyOptions.map((property) => <option key={property.id} value={property.name}>{property.name}</option>)}
+                  </select>
+                ) : (
+                  <input
+                    type="text"
+                    readOnly
+                    value={formData.property}
+                    className="hotel-input text-xs bg-slate-50"
+                  />
+                )}
               </div>
 
               {/* Name Fields */}
