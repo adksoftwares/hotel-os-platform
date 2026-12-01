@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
-import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 const GROUP_ROLES = new Set(['GROUP_OWNER', 'GROUP_ADMIN', 'GROUP_MANAGER', 'GROUP_VIEWER']);
@@ -250,7 +250,7 @@ export class OrganizationsService {
       return tx.property.findUnique({ where: { id: invitation.propertyId }, select: { id: true, name: true, organizationId: true } });
     }, { isolationLevel: 'Serializable' });
     const access_token = await this.jwt.signAsync({
-      sub: user.id, email: user.email, role: 'MANAGER', accountRole: user.accountRole || user.role,
+      sub: user.id, email: user.email, role: user.accountRole || user.role, accountRole: user.accountRole || user.role,
       propertyId: invitation.propertyId, organizationId: invitation.organizationId,
       organizationRole: 'GROUP_MANAGER', propertyContextSwitched: false,
     }, { expiresIn: '8h' });
@@ -262,7 +262,6 @@ export class OrganizationsService {
     this.assertManager(ctx.membership.role);
     return this.prisma.organizationPropertyInvitation.findMany({
       where: { organizationId: ctx.organizationId, acceptedAt: null, revokedAt: null, expiresAt: { gt: new Date() } },
-      include: { },
       orderBy: { createdAt: 'desc' },
     });
   }
@@ -276,6 +275,52 @@ export class OrganizationsService {
     });
     if (!result.count) throw new NotFoundException('Pending property invitation not found');
     return { success: true };
+  }
+
+
+  async availableOrganizations(user: any) {
+    const memberships = await this.prisma.organizationMembership.findMany({
+      where: { userId: user.id, isActive: true, organization: { status: 'ACTIVE', properties: { some: { isActive: true } } } },
+      include: { organization: { include: { properties: { where: { isActive: true }, select: { id: true, name: true, country: true, countryCode: true, currency: true, timezone: true }, orderBy: { name: 'asc' } } } } },
+      orderBy: { createdAt: 'asc' },
+    });
+    return memberships.map(m => ({
+      organizationId: m.organizationId, organizationName: m.organization.name, organizationSlug: m.organization.slug,
+      role: m.role, properties: m.organization.properties,
+    }));
+  }
+
+  async selectOrganization(user: any, organizationId: string, propertyId: string) {
+    const membership = await this.prisma.organizationMembership.findUnique({
+      where: { organizationId_userId: { organizationId, userId: user.id } },
+      include: { organization: { select: { status: true } } },
+    });
+    if (!membership?.isActive || membership.organization.status !== 'ACTIVE') throw new ForbiddenException('Active membership in this hotel group is required');
+    const property = await this.prisma.property.findFirst({
+      where: { id: propertyId, organizationId, isActive: true },
+      select: { id: true, name: true },
+    });
+    if (!property) throw new NotFoundException('Active property does not belong to the selected hotel group');
+    const effectiveRole = membership.role === 'GROUP_OWNER' || membership.role === 'GROUP_ADMIN'
+      ? 'ADMIN' : membership.role === 'GROUP_MANAGER' ? 'MANAGER' : 'GROUP_VIEWER';
+    const access_token = await this.jwt.signAsync({
+      sub: user.id, email: user.email, role: effectiveRole, accountRole: user.accountRole || user.role,
+      propertyId, organizationId, organizationRole: membership.role, propertyContextSwitched: true,
+    }, { expiresIn: '2h' });
+    return { access_token, organizationId, activeProperty: property, organizationRole: membership.role, expiresIn: 7200 };
+  }
+
+  async transferOwnership(user: any, targetMembershipId: string) {
+    const ctx = await this.context(user);
+    if (ctx.membership.role !== 'GROUP_OWNER') throw new ForbiddenException('Only the current group owner can transfer ownership');
+    const target = await this.prisma.organizationMembership.findFirst({
+      where: { id: targetMembershipId, organizationId: ctx.organizationId, isActive: true },
+    });
+    if (!target || target.userId === user.id) throw new NotFoundException('Active target membership not found');
+    return this.prisma.$transaction(async tx => {
+      await tx.organizationMembership.update({ where: { id: ctx.membership.id }, data: { role: 'GROUP_ADMIN' } });
+      return tx.organizationMembership.update({ where: { id: target.id }, data: { role: 'GROUP_OWNER' } });
+    }, { isolationLevel: 'Serializable' });
   }
 
 }
