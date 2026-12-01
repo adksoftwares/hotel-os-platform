@@ -42,7 +42,7 @@ export class IntegrationService {
     if (!item) throw new NotFoundException('Integration not found');
     const token = process.env[this.envKey(item.provider, 'TOKEN')];
     if (!token) throw new ServiceUnavailableException(`Set ${this.envKey(item.provider,'TOKEN')} in the backend secret store before activation`);
-    return this.prisma.providerIntegration.update({ where: { id }, data: { status: 'ACTIVE', lastVerifiedAt: new Date() } });
+    return this.prisma.providerIntegration.update({ where: { id }, data: { status: 'ACTIVE', lastVerifiedAt: null } });
   }
   private async request(provider: string, category: Category, propertyId: string | null, path: string, payload: any, method = 'POST') {
     const { baseUrl, token } = await this.integration(propertyId, provider, category);
@@ -76,8 +76,10 @@ export class IntegrationService {
     const payment = await this.prisma.payment.create({ data: { propertyId, folioId: folio.id, amount, capturedAmount: 0, currency: folio.currency, method: `ONLINE:${provider}`, status: 'PENDING', paymentReference: ref, idempotencyKey: body.idempotencyKey || undefined } });
     try {
       const result = await this.request(provider, 'PAYMENT', propertyId, '/v1/payment-intents', { amount, currency: folio.currency, reference: ref, returnUrl: body.returnUrl, metadata: { propertyId, paymentId: payment.id, folioId: folio.id } });
+      const checkoutUrl = result.checkoutUrl || result.url;
+      if (typeof checkoutUrl !== 'string' || !checkoutUrl.startsWith('https://')) throw new BadGatewayException('Payment provider did not return a secure checkout URL');
       await this.prisma.integrationEvent.create({ data: { provider, category: 'PAYMENT', externalId: String(result.id || result.reference || ref), eventType: 'PAYMENT_INTENT_CREATED', status: 'PROCESSED', payload: { paymentId: payment.id } } });
-      return { paymentId: payment.id, status: 'PENDING', provider, checkoutUrl: result.checkoutUrl || result.url || null, providerReference: result.id || result.reference || null };
+      return { paymentId: payment.id, status: 'PENDING', provider, checkoutUrl, providerReference: result.id || result.reference || null };
     } catch (error) {
       await this.prisma.payment.update({ where: { id: payment.id }, data: { status: 'FAILED' } });
       throw error;
@@ -103,7 +105,9 @@ export class IntegrationService {
     const validUntil = new Date(body.validUntil || stay.reservation.expectedCheckOut);
     if (Number.isNaN(validFrom.getTime()) || Number.isNaN(validUntil.getTime()) || validUntil <= validFrom) throw new BadRequestException('Keycard validity dates are invalid');
     const result = await this.request(provider, 'KEYCARD', propertyId, '/v1/keycards/issue', { stayId: stay.id, roomNumber: stay.room.roomNumber, validFrom, validUntil });
-    return this.prisma.keycardCredential.create({ data: { propertyId, stayId: stay.id, provider, externalCardId: String(result.cardId || result.id || ''), validFrom, validUntil, status: 'ACTIVE' } });
+    const externalCardId = String(result.cardId || result.id || '');
+    if (!externalCardId) throw new BadGatewayException('Keycard provider did not return a card credential ID');
+    return this.prisma.keycardCredential.create({ data: { propertyId, stayId: stay.id, provider, externalCardId, validFrom, validUntil, status: 'ACTIVE' } });
   }
   async revokeKeycard(propertyId: string, id: string) {
     const card = await this.prisma.keycardCredential.findFirst({ where: { id, propertyId, status: 'ACTIVE' } });
