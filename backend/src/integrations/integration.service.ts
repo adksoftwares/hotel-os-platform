@@ -155,8 +155,10 @@ export class IntegrationService {
     if (!paymentId) return { accepted: true, eventId: event.id, processed: false, reason: 'No local payment reference was supplied' };
     const payment = await this.prisma.payment.findFirst({ where: { id: paymentId, method: `ONLINE:${provider}`, status: PaymentStatus.PENDING } });
     if (!payment) return { accepted: true, eventId: event.id, processed: false, reason: 'No matching pending payment' };
-    const reportedPaymentAmount = Number(payload.amount);
-    if (!Number.isFinite(reportedPaymentAmount) || reportedPaymentAmount !== Number(payment.amount) || String(payload.currency || '').toUpperCase() !== payment.currency.toUpperCase()) throw new BadRequestException('Provider payment amount or currency does not match the pending transaction');
+    if (['PAYMENT.CAPTURED','PAYMENT_SUCCEEDED','SUCCEEDED','CAPTURED'].includes(eventType)) {
+      const reportedPaymentAmount = Number(payload.amount);
+      if (!Number.isFinite(reportedPaymentAmount) || reportedPaymentAmount !== Number(payment.amount) || String(payload.currency || '').toUpperCase() !== payment.currency.toUpperCase()) throw new BadRequestException('Provider payment amount or currency does not match the pending transaction');
+    }
     if (['PAYMENT.CAPTURED','PAYMENT_SUCCEEDED','SUCCEEDED','CAPTURED'].includes(eventType)) {
       await this.prisma.$transaction(async tx => {
         const fresh = await tx.payment.findFirst({ where: { id: payment.id, status: PaymentStatus.PENDING } });
