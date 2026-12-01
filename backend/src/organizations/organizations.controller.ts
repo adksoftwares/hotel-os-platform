@@ -86,4 +86,20 @@ export class OrganizationsController {
   revokeInvitation(@AuthUser() user: any, @Param('invitationId') id: string) {
     return this.organizations.revokeInvitation(user, id);
   }
+  @Roles('SUPER_ADMIN', 'ADMIN', 'MANAGER', 'GROUP_VIEWER', 'FRONT_OFFICE', 'RECEPTIONIST', 'RESERVATIONS', 'CASHIER', 'WAITER', 'MAID', 'HOUSEKEEPING', 'KITCHEN', 'CHEF', 'INVENTORY', 'MAINTENANCE', 'AUDITOR')
+  @Get('available')
+  available(@AuthUser() user: any) { return this.organizations.availableOrganizations(user); }
+
+  @Roles('SUPER_ADMIN', 'ADMIN', 'MANAGER', 'GROUP_VIEWER', 'FRONT_OFFICE', 'RECEPTIONIST', 'RESERVATIONS', 'CASHIER', 'WAITER', 'MAID', 'HOUSEKEEPING', 'KITCHEN', 'CHEF', 'INVENTORY', 'MAINTENANCE', 'AUDITOR')
+  @Post('select')
+  select(@AuthUser() user: any, @Body() body: { organizationId: string; propertyId: string }) {
+    return this.organizations.selectOrganization(user, body.organizationId, body.propertyId);
+  }
+
+  @Roles('SUPER_ADMIN', 'ADMIN', 'MANAGER')
+  @Post('transfer-ownership')
+  transferOwnership(@AuthUser() user: any, @Body() body: { membershipId: string }) {
+    return this.organizations.transferOwnership(user, body.membershipId);
+  }
+
 }
