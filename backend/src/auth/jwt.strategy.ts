@@ -34,6 +34,6 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       });
       if (!property?.isActive) return null;
     }
-    return { id: account.id, email: account.email, role: account.role, propertyId: account.propertyId };
+    return { id: account.id, email: account.email, role: account.role, propertyId: account.propertyId, isImpersonated: payload.isImpersonated === true, impersonatedBy: payload.impersonatedBy };
   }
 }
