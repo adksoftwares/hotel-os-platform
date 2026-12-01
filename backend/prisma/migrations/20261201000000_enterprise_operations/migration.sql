@@ -81,3 +81,5 @@ CONSTRAINT "KeycardCredential_pkey" PRIMARY KEY ("id"));
 CREATE INDEX "KeycardCredential_propertyId_stayId_idx" ON "KeycardCredential"("propertyId","stayId");
 
 CREATE UNIQUE INDEX "CashierShift_one_open_per_cashier" ON "CashierShift"("propertyId", "cashierId") WHERE "status" = 'OPEN';
+
+CREATE UNIQUE INDEX "IntegrationEvent_provider_category_externalId_key" ON "IntegrationEvent"("provider", "category", "externalId");
