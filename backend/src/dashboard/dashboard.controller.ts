@@ -9,7 +9,7 @@ import { Roles } from '../auth/decorators/roles.decorator.js';
 export class DashboardController {
   constructor(private readonly dashboardService: DashboardService) {}
 
-  @Roles('SUPER_ADMIN', 'ADMIN')
+  @Roles('SUPER_ADMIN', 'ADMIN', 'MANAGER', 'GROUP_VIEWER', 'AUDITOR')
   @Get('metrics')
   getMetrics(@AuthUser() user: any) {
     return this.dashboardService.getMetrics(user.propertyId);
