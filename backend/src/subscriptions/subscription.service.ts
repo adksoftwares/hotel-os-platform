@@ -11,7 +11,7 @@ export class SubscriptionService {
   async platformOverview() {
     const [plans, subscriptions, invoices] = await Promise.all([
       this.prisma.subscriptionPlan.findMany({ orderBy: { createdAt: 'desc' } }),
-      this.prisma.propertySubscription.findMany({ include: { plan: true, invoices: { orderBy: { createdAt: 'desc' }, take: 3 } }, orderBy: { startedAt: 'desc' }, take: 300 }),
+      this.prisma.propertySubscription.findMany({ include: { plan: true, property: { select: { name: true, propertyCode: true } }, invoices: { orderBy: { createdAt: 'desc' }, take: 3 } }, orderBy: { startedAt: 'desc' }, take: 300 }),
       this.prisma.platformInvoice.groupBy({ by: ['status'], _count: { _all: true }, _sum: { total: true } }),
     ]);
     return { plans, subscriptions, invoiceSummary: invoices };
