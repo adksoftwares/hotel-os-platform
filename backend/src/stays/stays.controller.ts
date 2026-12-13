@@ -6,7 +6,7 @@ import { Roles } from '../auth/decorators/roles.decorator.js';
 export class StaysController {
   constructor(private readonly staysService: StaysService) {}
 
-  @Roles('SUPER_ADMIN', 'ADMIN', 'FRONT_OFFICE', 'RECEPTIONIST')
+  @Roles('SUPER_ADMIN', 'ADMIN', 'MANAGER', 'FRONT_OFFICE', 'RECEPTIONIST')
   @Post('reservations/:reservationId/check-in')
   checkIn(
     @Req() req: any,
