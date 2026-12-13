@@ -49,6 +49,7 @@ export default function ReservationsPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [rooms, setRooms] = useState<RoomRackItem[]>([]);
+  const [propertyTimezone, setPropertyTimezone] = useState('UTC');
 
   const getPropertyId = () => {
     try {
@@ -129,6 +130,18 @@ export default function ReservationsPage() {
   };
 
   const refreshData = async () => {
+    const propertyId = getPropertyId();
+    if (propertyId) {
+      try {
+        const context = await apiRequest(`/properties/${propertyId}/rooms/context`);
+        const timezone = context?.timezone || 'UTC';
+        setPropertyTimezone(timezone);
+        const today = new Intl.DateTimeFormat('en-CA', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+        const [year, month, day] = today.split('-').map(Number);
+        const tomorrow = new Date(Date.UTC(year, month - 1, day + 1)).toISOString().slice(0, 10);
+        setFormData(previous => ({ ...previous, checkIn: today, checkOut: tomorrow }));
+      } catch { /* The server-side reservation dates still remain property-timezone aware. */ }
+    }
     await Promise.all([loadRooms(), loadPersistedReservations()]);
   };
 
@@ -146,15 +159,16 @@ export default function ReservationsPage() {
   }, []);
 
   // Tape chart timeline dates generation (10 days starting today)
-  const baseDate = new Date();
+  const localToday = new Intl.DateTimeFormat('en-CA', { timeZone: propertyTimezone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  const [localYear, localMonth, localDay] = localToday.split('-').map(Number);
   const timelineDates = Array.from({ length: 10 }, (_, i) => {
-    const d = new Date(baseDate);
-    d.setDate(baseDate.getDate() + i);
+    const date = new Date(Date.UTC(localYear, localMonth - 1, localDay + i));
+    const dateStr = date.toISOString().slice(0, 10);
     return {
-      dateStr: d.toISOString().split('T')[0],
-      dayName: d.toLocaleDateString('en-US', { weekday: 'short' }),
-      dayNumber: d.getDate(),
-      isWeekend: d.getDay() === 0 || d.getDay() === 6,
+      dateStr,
+      dayName: new Intl.DateTimeFormat('en-US', { timeZone: propertyTimezone, weekday: 'short' }).format(new Date(`${dateStr}T12:00:00.000Z`)),
+      dayNumber: date.getUTCDate(),
+      isWeekend: date.getUTCDay() === 0 || date.getUTCDay() === 6,
       isToday: i === 0,
     };
   });
