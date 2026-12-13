@@ -48,8 +48,16 @@ export default function Login() {
       }
       localStorage.setItem('access_token',accessToken);
       localStorage.setItem('user',JSON.stringify(user));
-      if(user.role==='WAITER') router.replace('/pos/waiter');
+      if(user.role==='SUPER_ADMIN') router.replace('/super-admin');
+      else if(user.role==='WAITER') router.replace('/pos/waiter');
       else if(user.role==='MAID' || user.role==='HOUSEKEEPING') router.replace('/rooms/housekeeper');
+      else if(user.role==='CASHIER') router.replace('/cashier');
+      else if(user.role==='FRONT_OFFICE' || user.role==='RECEPTIONIST') router.replace('/front-desk');
+      else if(user.role==='RESERVATIONS') router.replace('/reservations');
+      else if(user.role==='KITCHEN' || user.role==='CHEF') router.replace('/kitchen');
+      else if(user.role==='INVENTORY') router.replace('/inventory');
+      else if(user.role==='MAINTENANCE') router.replace('/maintenance');
+      else if(user.role==='AUDITOR') router.replace('/reports/audit');
       else router.replace('/');
     } catch(e) {
       setError(e instanceof Error ? e.message : 'Unable to authenticate. Please try again.');
