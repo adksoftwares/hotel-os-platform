@@ -38,4 +38,19 @@ export class StaysController {
     }
     return this.staysService.checkOut(propertyId, stayId, req.user.id);
   }
+
+  @Roles('SUPER_ADMIN', 'ADMIN', 'MANAGER', 'FRONT_OFFICE', 'RECEPTIONIST')
+  @Post(':stayId/extend')
+  extendStay(
+    @Req() req: any,
+    @Param('propertyId') propertyId: string,
+    @Param('stayId') stayId: string,
+    @Body('days') days: number,
+  ) {
+    if (req.user?.role !== 'SUPER_ADMIN' && req.user?.propertyId !== propertyId) {
+      throw new ForbiddenException('You do not have access to this property');
+    }
+    return this.staysService.extendStay(propertyId, stayId, Number(days), req.user.id);
+  }
+
 }
