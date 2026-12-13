@@ -64,6 +64,22 @@ export function Header() {
             }
           }
         }
+        const notificationResponse = await fetch(API + '/notifications', {
+          headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+          cache: 'no-store',
+        });
+        if (notificationResponse.ok) {
+          const notificationRows = await notificationResponse.json();
+          if (!cancelled) setNotifications((Array.isArray(notificationRows) ? notificationRows : []).map((item: any) => ({
+            id: item.id,
+            title: item.title,
+            description: item.description,
+            time: new Date(item.createdAt).toLocaleString(),
+            type: item.type,
+            read: item.read,
+            link: item.link,
+          })));
+        }
         const response = await fetch(API + '/organizations/available', {
           headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
           cache: 'no-store',
@@ -99,7 +115,23 @@ export function Header() {
     router.push('/login');
   };
 
-  const markAllRead = () => setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+  const markRead = async (id: string) => {
+    try {
+      const token = localStorage.getItem('access_token');
+      if (!token) return;
+      await fetch(`${API}/notifications/${id}/read`, { method: 'PATCH', headers: { Authorization: `Bearer ${token}` } });
+      setNotifications(previous => previous.map(item => item.id === id ? { ...item, read: true } : item));
+    } catch { /* The unread state remains until the server confirms on the next refresh. */ }
+  };
+
+  const markAllRead = async () => {
+    try {
+      const token = localStorage.getItem('access_token');
+      if (!token) return;
+      const response = await fetch(API + '/notifications/read-all', { method: 'POST', headers: { Authorization: `Bearer ${token}` } });
+      if (response.ok) setNotifications(previous => previous.map(item => ({ ...item, read: true })));
+    } catch { /* Keep server state unchanged when the request fails. */ }
+  };
 
   const handleSelectProperty = async (prop: PropertyOption) => {
     if (switchingProperty || prop.id === selectedProperty.id) {
@@ -279,6 +311,7 @@ export function Header() {
                         key={n.id}
                         onClick={() => {
                           setShowNotificationDropdown(false);
+                          if (!n.read) void markRead(n.id);
                           if (n.link) router.push(n.link);
                         }}
                         className={`p-3.5 hover:bg-slate-50 cursor-pointer transition-colors flex gap-3 items-start ${
