@@ -121,5 +121,12 @@ export class RoomsService {
     await this.prisma.auditLog.create({ data: { propertyId, userId, action: 'UPDATE_MAINTENANCE_STATUS', entity: 'MaintenanceIssue', entityId: issueId, before: { status: currentStatus }, after: { status: newStatus }, reason: 'Maintenance status changed' } });
     return updated;
   }
-}
 
+  async getPropertyContext(propertyId: string) {
+    return this.prisma.property.findFirst({
+      where: { id: propertyId, isActive: true },
+      select: { id: true, name: true, propertyCode: true, country: true, countryCode: true, currency: true, timezone: true },
+    });
+  }
+
+}
