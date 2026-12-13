@@ -475,55 +475,27 @@ export default function BillingDashboard() {
 
       {/* Create New Folio Modal */}
       <Modal isOpen={showCreateModal} onClose={() => setShowCreateModal(false)} title="Create New Hotel Folio">
-        <form onSubmit={handleConfirmCreateFolio} className="space-y-4 text-xs">
-          <div>
-            <label className="block font-semibold text-slate-700 mb-1">Guest or Account Name *</label>
-            <input
-              type="text"
-              required
-              placeholder="e.g. John Doe or Corporate Banquet"
-              value={newFolioData.guest}
-              onChange={(e) => setNewFolioData({ ...newFolioData, guest: e.target.value })}
-              className="w-full px-3 py-2 rounded-xl border border-slate-200 outline-none focus:ring-2 focus:ring-blue-500"
-            />
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block font-semibold text-slate-700 mb-1">Room or Department</label>
-              <input
-                type="text"
-                placeholder="e.g. 101 or Banquets"
-                value={newFolioData.room}
-                onChange={(e) => setNewFolioData({ ...newFolioData, room: e.target.value })}
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 outline-none focus:ring-2 focus:ring-blue-500"
-              />
-            </div>
-            <div>
-              <label className="block font-semibold text-slate-700 mb-1">Initial Charge Amount (Rs.)</label>
-              <input
-                type="number"
-                min="0"
-                step="0.01"
-                placeholder="0.00"
-                value={newFolioData.amount}
-                onChange={(e) => setNewFolioData({ ...newFolioData, amount: e.target.value })}
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 outline-none focus:ring-2 focus:ring-blue-500"
-              />
-            </div>
-          </div>
-          <div>
-            <label className="block font-semibold text-slate-700 mb-1">Charge Description</label>
-            <input
-              type="text"
-              placeholder="e.g. Room Stay Deposit"
-              value={newFolioData.description}
-              onChange={(e) => setNewFolioData({ ...newFolioData, description: e.target.value })}
-              className="w-full px-3 py-2 rounded-xl border border-slate-200 outline-none focus:ring-2 focus:ring-blue-500"
-            />
-          </div>
-          <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
-            <button type="button" onClick={() => setShowCreateModal(false)} className="px-4 py-2 bg-slate-100 rounded-xl font-semibold">Cancel</button>
-            <button type="submit" className="px-4 py-2 bg-blue-600 text-white rounded-xl font-bold">Create Folio</button>
+        <form onSubmit={handleConfirmCreateFolio} className="space-y-5 p-1">
+          <section className="space-y-3"><div><h3 className="text-sm font-bold text-slate-900">Who is this folio for?</h3><p className="mt-1 text-[11px] text-slate-500">Enter the guest or account name shown on the bill.</p></div>
+            <label className="grid gap-1.5 text-xs font-semibold text-slate-700">Guest / account name *
+              <input type="text" required maxLength={120} placeholder="e.g. John Doe or Corporate Banquet" value={newFolioData.guest} onChange={(e) => setNewFolioData({ ...newFolioData, guest: e.target.value })} className="hotel-input"/>
+            </label>
+            <label className="grid gap-1.5 text-xs font-semibold text-slate-700">Room or department <span className="font-normal text-slate-400">(optional)</span>
+              <input type="text" placeholder="e.g. 101 or Banquets" value={newFolioData.room} onChange={(e) => setNewFolioData({ ...newFolioData, room: e.target.value })} className="hotel-input"/>
+            </label>
+          </section>
+          <div className="border-t border-slate-100"/>
+          <section className="space-y-3"><div><h3 className="text-sm font-bold text-slate-900">Add an opening charge</h3><p className="mt-1 text-[11px] text-slate-500">You can leave the amount at zero and add charges later.</p></div>
+            <label className="grid gap-1.5 text-xs font-semibold text-slate-700">Amount (Rs.)
+              <input type="number" min="0" step="0.01" placeholder="0.00" value={newFolioData.amount} onChange={(e) => setNewFolioData({ ...newFolioData, amount: e.target.value })} className="hotel-input"/>
+            </label>
+            <label className="grid gap-1.5 text-xs font-semibold text-slate-700">Charge description
+              <input type="text" maxLength={160} placeholder="e.g. Room stay charge" value={newFolioData.description} onChange={(e) => setNewFolioData({ ...newFolioData, description: e.target.value })} className="hotel-input"/>
+            </label>
+          </section>
+          <div className="flex flex-col-reverse gap-2 border-t border-slate-100 pt-4 sm:flex-row sm:justify-end">
+            <button type="button" onClick={() => setShowCreateModal(false)} className="hotel-button hotel-button-secondary">Cancel</button>
+            <button type="submit" disabled={!newFolioData.guest.trim()} className="hotel-button hotel-button-primary disabled:opacity-50">Create folio</button>
           </div>
         </form>
       </Modal>
