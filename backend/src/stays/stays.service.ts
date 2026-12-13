@@ -176,4 +176,63 @@ export class StaysService {
       isolationLevel: 'Serializable'
     });
   }
+
+  async extendStay(propertyId: string, stayId: string, days: number, staffId: string) {
+    if (!Number.isInteger(days) || days < 1 || days > 30) {
+      throw new BadRequestException('Stay extension must be between 1 and 30 nights');
+    }
+    return this.prisma.$transaction(async tx => {
+      const stay = await tx.stay.findFirst({
+        where: { id: stayId, propertyId, status: 'ACTIVE' },
+        include: { reservation: true, room: { include: { roomType: true } }, folio: true },
+      });
+      if (!stay) throw new NotFoundException('Active stay not found');
+      if (stay.folio.status === 'CLOSED') throw new ConflictException('A closed folio cannot accept additional room charges');
+      const previousCheckout = stay.reservation.expectedCheckOut;
+      const nextCheckout = new Date(previousCheckout);
+      nextCheckout.setUTCDate(nextCheckout.getUTCDate() + days);
+      const conflict = await tx.reservation.findFirst({
+        where: {
+          propertyId, id: { not: stay.reservationId }, roomId: stay.roomId,
+          status: { notIn: ['CANCELLED','NO_SHOW','CHECKED_OUT'] },
+          expectedCheckIn: { lt: nextCheckout }, expectedCheckOut: { gt: previousCheckout },
+        },
+        select: { id: true },
+      });
+      if (conflict) throw new ConflictException('The room is already reserved during the requested extension dates');
+      const nightlyRate = new Prisma.Decimal(stay.room.roomType.basePrice);
+      const charge = nightlyRate.mul(days);
+      await tx.folioItem.create({
+        data: {
+          folioId: stay.folioId, sourceType: 'ROOM_EXTENSION', sourceId: stay.id,
+          description: `Stay extension · ${days} additional night${days === 1 ? '' : 's'}`,
+          quantity: days, unitPrice: nightlyRate, subtotal: charge, discount: 0, tax: 0,
+          total: charge, currency: stay.folio.currency,
+        },
+      });
+      await tx.folio.update({
+        where: { id: stay.folioId, propertyId },
+        data: {
+          subtotal: { increment: charge },
+          grandTotal: { increment: charge },
+          balance: { increment: charge },
+          status: stay.folio.paidTotal.gt(0) ? 'PARTIALLY_SETTLED' : 'OPEN',
+        },
+      });
+      const reservation = await tx.reservation.update({
+        where: { id: stay.reservationId },
+        data: { expectedCheckOut: nextCheckout },
+      });
+      await tx.auditLog.create({
+        data: {
+          propertyId, userId: staffId, action: 'EXTEND_STAY', entity: 'Stay', entityId: stay.id,
+          before: { expectedCheckOut: previousCheckout.toISOString() },
+          after: { expectedCheckOut: nextCheckout.toISOString(), addedNights: days, charge: charge.toString() },
+          reason: 'Guest stay extension',
+        },
+      });
+      return { reservation, stayId: stay.id, addedNights: days, additionalCharge: charge.toString(), newBalance: (stay.folio.balance.add(charge)).toString() };
+    }, { isolationLevel: 'Serializable' });
+  }
+
 }
