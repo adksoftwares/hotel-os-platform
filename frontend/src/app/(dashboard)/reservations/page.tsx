@@ -801,148 +801,65 @@ export default function ReservationsPage() {
               </button>
             </div>
 
-            <form onSubmit={handleCreateReservation} className="p-6 space-y-4 text-xs">
-              <div className="grid grid-cols-2 gap-4">
-                <div className="col-span-2">
-                  <label className="block font-semibold text-slate-700 mb-1">Guest Full Name *</label>
-                  <input
-                    required
-                    type="text"
-                    placeholder="e.g. Christopher Nolan"
-                    value={formData.guestName}
-                    onChange={(e) => setFormData({ ...formData, guestName: e.target.value })}
-                    className="w-full px-3.5 py-2 rounded-xl border border-slate-200 focus:ring-2 focus:ring-blue-500 outline-none"
-                  />
+            <form onSubmit={handleCreateReservation} className="p-5 sm:p-6 space-y-5">
+              <section className="space-y-3">
+                <div className="flex items-center gap-2">
+                  <span className="flex h-7 w-7 items-center justify-center rounded-full bg-slate-100 text-xs font-bold text-slate-700">1</span>
+                  <div><h3 className="text-sm font-bold text-slate-900">Guest details</h3><p className="text-[11px] text-slate-500">Who is staying with us?</p></div>
                 </div>
-
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Email Address</label>
-                  <input
-                    type="email"
-                    placeholder="guest@domain.com"
-                    value={formData.email}
-                    onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                    className="w-full px-3.5 py-2 rounded-xl border border-slate-200 focus:ring-2 focus:ring-blue-500 outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Phone / WhatsApp</label>
-                  <input
-                    type="tel"
-                    placeholder="+1 555 0192"
-                    value={formData.phone}
-                    onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                    className="w-full px-3.5 py-2 rounded-xl border border-slate-200 focus:ring-2 focus:ring-blue-500 outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Check-In Date *</label>
-                  <input
-                    required
-                    type="date"
-                    value={formData.checkIn}
-                    onChange={(e) => setFormData({ ...formData, checkIn: e.target.value })}
-                    className="w-full px-3.5 py-2 rounded-xl border border-slate-200 focus:ring-2 focus:ring-blue-500 outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Check-Out Date *</label>
-                  <input
-                    required
-                    type="date"
-                    value={formData.checkOut}
-                    onChange={(e) => setFormData({ ...formData, checkOut: e.target.value })}
-                    className="w-full px-3.5 py-2 rounded-xl border border-slate-200 focus:ring-2 focus:ring-blue-500 outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Allocate Room *</label>
-                  {rooms.length === 0 ? (
-                    <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-800 flex items-center justify-between">
-                      <span>No rooms available in fleet.</span>
-                      <Link href="/settings/rooms/new" className="font-bold underline text-amber-900 ml-2">
-                        + Add Room
-                      </Link>
-                    </div>
-                  ) : (
-                    <select
-                      value={formData.roomNumber}
-                      onChange={(e) => {
-                        const r = rooms.find(m => m.number === e.target.value);
-                        setFormData({ 
-                          ...formData, 
-                          roomNumber: e.target.value,
-                          roomType: r ? r.type : 'Standard',
-                          ratePerNight: r?.pricePerNight || 160
-                        });
-                      }}
-                      className="w-full px-3.5 py-2 rounded-xl border border-slate-200 focus:ring-2 focus:ring-blue-500 outline-none bg-white"
-                    >
-                      {rooms.map(r => (
-                        <option key={r.number} value={r.number}>
-                          Room {r.number} - {r.type} ({r.housekeeping})
-                        </option>
-                      ))}
-                    </select>
-                  )}
-                </div>
-
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Room Type Base Rate (read-only)</label>
-                  <input
-                    type="number"
-                    min="0"
-                    value={formData.ratePerNight}
-                    readOnly
-                    aria-readonly="true"
-                    className="w-full px-3.5 py-2 rounded-xl border border-slate-200 focus:ring-2 focus:ring-blue-500 outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Advance Deposit (Rs.)</label>
-                  <input
-                    type="number"
-                    min="0"
-                    placeholder="0.00"
-                    value={formData.advancePaid}
-                    onChange={(e) => setFormData({ ...formData, advancePaid: Math.max(0, Number(e.target.value)) })}
-                    className="w-full px-3.5 py-2 rounded-xl border border-slate-200 focus:ring-2 focus:ring-blue-500 outline-none"
-                  />
-                </div>
-
-                <div className="flex items-center pt-5">
-                  <label className="flex items-center gap-2 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={formData.vip}
-                      onChange={(e) => setFormData({ ...formData, vip: e.target.checked })}
-                      className="rounded text-blue-600 focus:ring-blue-500 w-4 h-4"
-                    />
-                    <span className="font-semibold text-slate-700">Flag as VIP Guest</span>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <label className="sm:col-span-2 grid gap-1.5 text-xs font-semibold text-slate-700">Full name *
+                    <input required type="text" autoFocus placeholder="Guest full name" value={formData.guestName} onChange={(e) => setFormData({ ...formData, guestName: e.target.value })} className="hotel-input" />
+                  </label>
+                  <label className="grid gap-1.5 text-xs font-semibold text-slate-700">Phone / WhatsApp
+                    <input type="tel" placeholder="+94 77 123 4567" value={formData.phone} onChange={(e) => setFormData({ ...formData, phone: e.target.value })} className="hotel-input" />
+                  </label>
+                  <label className="grid gap-1.5 text-xs font-semibold text-slate-700">Email address
+                    <input type="email" placeholder="guest@example.com" value={formData.email} onChange={(e) => setFormData({ ...formData, email: e.target.value })} className="hotel-input" />
                   </label>
                 </div>
-              </div>
+                <p className="text-[11px] text-slate-500">Enter at least one contact method: phone or email.</p>
+              </section>
 
-              <div className="flex justify-end gap-3 pt-4 border-t border-slate-100">
-                <button
-                  type="button"
-                  onClick={() => setShowNewModal(false)}
-                  className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold transition-colors"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={rooms.length === 0}
-                  className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold transition-colors shadow-sm"
-                >
-                  Confirm Booking
-                </button>
+              <div className="border-t border-slate-100" />
+              <section className="space-y-3">
+                <div className="flex items-center gap-2">
+                  <span className="flex h-7 w-7 items-center justify-center rounded-full bg-slate-100 text-xs font-bold text-slate-700">2</span>
+                  <div><h3 className="text-sm font-bold text-slate-900">Stay dates</h3><p className="text-[11px] text-slate-500">Choose arrival and departure.</p></div>
+                </div>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <label className="grid gap-1.5 text-xs font-semibold text-slate-700">Check-in *
+                    <input required type="date" min={localToday} value={formData.checkIn} onChange={(e) => setFormData({ ...formData, checkIn: e.target.value, checkOut: formData.checkOut <= e.target.value ? new Date(new Date(e.target.value + 'T12:00:00').getTime() + 86400000).toISOString().slice(0,10) : formData.checkOut })} className="hotel-input" />
+                  </label>
+                  <label className="grid gap-1.5 text-xs font-semibold text-slate-700">Check-out *
+                    <input required type="date" min={formData.checkIn ? new Date(new Date(formData.checkIn + 'T12:00:00').getTime() + 86400000).toISOString().slice(0,10) : localToday} value={formData.checkOut} onChange={(e) => setFormData({ ...formData, checkOut: e.target.value })} className="hotel-input" />
+                  </label>
+                </div>
+                {formData.checkIn && formData.checkOut > formData.checkIn && <div className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600"><strong className="text-slate-900">{Math.ceil((new Date(formData.checkOut + 'T12:00:00').getTime() - new Date(formData.checkIn + 'T12:00:00').getTime()) / 86400000)} night(s)</strong> · Room charges and payments can be reviewed in the guest folio.</div>}
+              </section>
+
+              <div className="border-t border-slate-100" />
+              <section className="space-y-3">
+                <div className="flex items-center gap-2">
+                  <span className="flex h-7 w-7 items-center justify-center rounded-full bg-slate-100 text-xs font-bold text-slate-700">3</span>
+                  <div><h3 className="text-sm font-bold text-slate-900">Choose a room</h3><p className="text-[11px] text-slate-500">Select the room for this reservation.</p></div>
+                </div>
+                {rooms.length === 0 ? (
+                  <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">No rooms have been added yet. <Link href="/settings/rooms/new" className="font-bold underline">Add a room</Link> before creating a booking.</div>
+                ) : (
+                  <label className="grid gap-1.5 text-xs font-semibold text-slate-700">Room *
+                    <select required value={formData.roomNumber} onChange={(e) => { const r = rooms.find(m => m.number === e.target.value); setFormData({ ...formData, roomNumber: e.target.value, roomType: r ? r.type : 'Standard', ratePerNight: r?.pricePerNight || 160 }); }} className="hotel-input">
+                      {rooms.map(r => <option key={r.number} value={r.number}>Room {r.number} · {r.type} · {r.housekeeping}</option>)}
+                    </select>
+                  </label>
+                )}
+                {rooms.length > 0 && <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-100 px-3 py-2.5"><div><p className="text-xs font-semibold text-slate-800">{formData.roomType}</p><p className="text-[11px] text-slate-500">Selected room type</p></div><div className="text-right"><p className="text-sm font-bold text-slate-900">{formData.ratePerNight.toLocaleString()} <span className="text-[10px] font-medium text-slate-500">per night</span></p><p className="text-[11px] text-slate-500">Final charges shown in folio</p></div></div>}
+                <label className="flex items-center gap-2 rounded-lg border border-slate-100 p-3 text-xs font-medium text-slate-700"><input type="checkbox" checked={formData.vip} onChange={(e) => setFormData({ ...formData, vip: e.target.checked })} className="h-4 w-4 rounded text-slate-800 focus:ring-slate-400" /><span>Mark this guest as VIP</span></label>
+              </section>
+
+              <div className="flex flex-col-reverse gap-2 border-t border-slate-100 pt-4 sm:flex-row sm:justify-end">
+                <button type="button" onClick={() => setShowNewModal(false)} className="hotel-button hotel-button-secondary">Cancel</button>
+                <button type="submit" disabled={rooms.length === 0 || !formData.guestName.trim() || (!formData.email.trim() && !formData.phone.trim()) || formData.checkOut <= formData.checkIn} className="hotel-button hotel-button-primary disabled:cursor-not-allowed disabled:opacity-50">Create reservation</button>
               </div>
             </form>
           </div>
