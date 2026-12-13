@@ -300,7 +300,7 @@ export default function ReservationsPage() {
       });
       await refreshData();
       setSelectedRes(null);
-      toast(`Stay extended by one night. Additional room charge: ${result.additionalCharge} ${result.reservation?.currency || ''}.`, 'success');
+      toast(`Stay extended by one night. Additional room charge: ${result.currency || ''} ${result.additionalCharge}.`, 'success');
     } catch (error) {
       toast(error instanceof Error ? error.message : 'Unable to extend this stay.', 'error');
     }
