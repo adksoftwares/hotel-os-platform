@@ -51,6 +51,19 @@ export function Header() {
         }
         const token = localStorage.getItem('access_token');
         if (!token) return;
+        if (stored.propertyId) {
+          const contextResponse = await fetch(API + `/properties/${stored.propertyId}/rooms/context`, {
+            headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+            cache: 'no-store',
+          });
+          if (contextResponse.ok) {
+            const context = await contextResponse.json();
+            if (!cancelled && context?.name) {
+              setSelectedProperty({ id: context.id, name: context.name, type: context.propertyCode || 'Current property' });
+              localStorage.setItem('active_property_name', context.name);
+            }
+          }
+        }
         const response = await fetch(API + '/organizations/available', {
           headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
           cache: 'no-store',
