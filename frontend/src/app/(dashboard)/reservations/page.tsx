@@ -22,9 +22,15 @@ export interface Reservation {
   totalAmount: number;
   paidAmount: number;
   vip?: boolean;
+  roomId?: string;
+  roomTypeId?: string;
+  guestId?: string;
+  stayId?: string;
 }
 
 export interface RoomRackItem {
+  id: string;
+  roomTypeId: string;
   number: string;
   type: string;
   housekeeping: string;
@@ -32,7 +38,7 @@ export interface RoomRackItem {
   pricePerNight?: number;
 }
 
-const initialReservations: Reservation[] = [];
+const API = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001').replace(/\/$/, '');
 
 export default function ReservationsPage() {
   const { toast } = useToast();
@@ -44,70 +50,96 @@ export default function ReservationsPage() {
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [rooms, setRooms] = useState<RoomRackItem[]>([]);
 
-  // Load actual rooms from shared fleet state in localStorage
-  const loadRooms = () => {
+  const getPropertyId = () => {
     try {
-      const saved = localStorage.getItem('hotel_room_board_state');
-      if (saved !== null) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          const mapped: RoomRackItem[] = parsed.map((r: any) => ({
-            number: String(r.roomNumber || r.id),
-            type: r.type || 'Standard Room',
-            housekeeping: (r.housekeeping || 'CLEAN').toUpperCase(),
-            floor: typeof r.floor === 'number' ? `Floor ${r.floor}` : (r.floor || '1st Floor'),
-            pricePerNight: r.pricePerNight || 160,
-          }));
-          setRooms(mapped);
-          return;
-        }
-      }
+      const user = JSON.parse(localStorage.getItem('user') || '{}');
+      return user.propertyId || localStorage.getItem('active_property_id') || '';
+    } catch { return localStorage.getItem('active_property_id') || ''; }
+  };
+
+  const apiRequest = async (path: string, init: RequestInit = {}) => {
+    const token = localStorage.getItem('access_token');
+    if (!token) throw new Error('Your session has expired. Please sign in again.');
+    const response = await fetch(API + path, {
+      ...init,
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json', Authorization: `Bearer ${token}`, ...((init.headers || {}) as Record<string, string>) },
+      cache: 'no-store',
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.message || 'Hotel server request failed.');
+    return data;
+  };
+
+  const loadRooms = async () => {
+    const propertyId = getPropertyId();
+    if (!propertyId) { setRooms([]); return; }
+    try {
+      const rows = await apiRequest(`/properties/${propertyId}/rooms`);
+      setRooms((Array.isArray(rows) ? rows : []).map((room: any) => ({
+        id: room.id,
+        roomTypeId: room.roomTypeId,
+        number: String(room.roomNumber),
+        type: room.roomType?.name || 'Room',
+        housekeeping: String(room.housekeepingStatus || 'CLEAN').toUpperCase(),
+        floor: room.floor?.name || '—',
+        pricePerNight: Number(room.roomType?.basePrice || 0),
+      })));
+    } catch (error) {
       setRooms([]);
-    } catch (_) {
-      setRooms([]);
+      toast(error instanceof Error ? error.message : 'Unable to load hotel rooms.', 'error');
     }
   };
 
-  const loadPersistedReservations = () => {
+  const loadPersistedReservations = async () => {
+    const propertyId = getPropertyId();
+    if (!propertyId) { setReservations([]); return; }
     try {
-      const saved = localStorage.getItem('hotel_reservations');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) {
-          setReservations(parsed);
-          return;
-        }
-      }
+      const rows = await apiRequest(`/properties/${propertyId}/reservations`);
+      setReservations((Array.isArray(rows) ? rows : []).map((row: any) => {
+        const checkIn = new Date(row.expectedCheckIn).toISOString().slice(0, 10);
+        const checkOut = new Date(row.expectedCheckOut).toISOString().slice(0, 10);
+        const nights = Math.max(1, Math.ceil((new Date(checkOut).getTime() - new Date(checkIn).getTime()) / 86400000));
+        const stay = row.stays?.[0];
+        const folio = stay?.folio;
+        const rate = Number(row.roomType?.basePrice || 0);
+        return {
+          id: row.id,
+          guestName: [row.guest?.firstName, row.guest?.lastName].filter(Boolean).join(' '),
+          email: row.guest?.email || '',
+          phone: row.guest?.phone || '',
+          roomNumber: row.room?.roomNumber || 'Unassigned',
+          roomType: row.roomType?.name || 'Room',
+          checkIn, checkOut, nights,
+          status: row.status,
+          totalAmount: Number(folio?.grandTotal ?? rate * nights),
+          paidAmount: Number(folio?.paidTotal || 0),
+          vip: String(row.notes || '').includes('[VIP]'),
+          roomId: row.roomId || undefined,
+          roomTypeId: row.roomTypeId,
+          guestId: row.guestId,
+          stayId: stay?.id,
+        } as Reservation;
+      }));
+    } catch (error) {
       setReservations([]);
-    } catch (_) {
-      setReservations([]);
+      toast(error instanceof Error ? error.message : 'Unable to load reservations.', 'error');
     }
   };
 
-  const saveReservations = (newResList: Reservation[]) => {
-    setReservations(newResList);
-    try {
-      localStorage.setItem('hotel_reservations', JSON.stringify(newResList));
-      window.dispatchEvent(new Event('reservations_updated'));
-    } catch (_) {}
+  const refreshData = async () => {
+    await Promise.all([loadRooms(), loadPersistedReservations()]);
   };
 
   useEffect(() => {
-    loadRooms();
-    loadPersistedReservations();
-    const handleUpdate = () => {
-      loadRooms();
-      loadPersistedReservations();
-    };
-    window.addEventListener('storage', handleUpdate);
-    window.addEventListener('hotel_rooms_changed', handleUpdate);
-    window.addEventListener('reservations_updated', handleUpdate);
+    void refreshData();
+    const handleUpdate = () => { void refreshData(); };
     window.addEventListener('focus', handleUpdate);
+    window.addEventListener('property_changed', handleUpdate);
+    window.addEventListener('reservations_updated', handleUpdate);
     return () => {
-      window.removeEventListener('storage', handleUpdate);
-      window.removeEventListener('hotel_rooms_changed', handleUpdate);
-      window.removeEventListener('reservations_updated', handleUpdate);
       window.removeEventListener('focus', handleUpdate);
+      window.removeEventListener('property_changed', handleUpdate);
+      window.removeEventListener('reservations_updated', handleUpdate);
     };
   }, []);
 
