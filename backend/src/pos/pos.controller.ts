@@ -7,7 +7,7 @@ import { Roles } from '../auth/decorators/roles.decorator.js';
 export class PosController {
   constructor(private posService: PosService) {}
 
-  @Roles('SUPER_ADMIN', 'ADMIN', 'WAITER', 'CASHIER')
+  @Roles('SUPER_ADMIN', 'ADMIN', 'MANAGER', 'WAITER', 'CASHIER')
   @Post('add-items')
   async addItems(@AuthUser() user: any, @Body() body: any) {
     return this.posService.addItemsToOrder(user.propertyId, body.orderId, body.items, body.roomId);

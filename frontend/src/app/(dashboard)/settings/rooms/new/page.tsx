@@ -3,12 +3,14 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { CheckCircle2, ArrowRight, Building, Layers, Bed, Sparkles, X } from 'lucide-react';
-import { loadHotelRoomsFleet, saveHotelRoomsFleet } from '@/lib/hotelRoomsFleet';
+import { CheckCircle2, ArrowRight, Building, Layers, Bed, Sparkles, X, AlertCircle } from 'lucide-react';
+import { createHotelRoomApi } from '@/lib/hotelRoomsFleet';
 
 export default function AddRoomPage() {
   const router = useRouter();
   const [showSuccessModal, setShowSuccessModal] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMessage, setErrorMessage] = useState('');
   const [formData, setFormData] = useState({
     roomNumber: '',
     building: 'Main',
@@ -33,31 +35,32 @@ export default function AddRoomPage() {
     });
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const roomNum = formData.roomNumber.trim();
-    if (!roomNum) return;
+    if (!roomNum || submitting) return;
 
-    // Persist new room to room board fleet in localStorage
-    const newRoomItem = {
-      id: roomNum,
-      roomNumber: roomNum,
-      type: `${formData.roomType} Tier`,
-      floor: parseInt(formData.floor, 10) || 1,
-      occupancy: 'Vacant' as const,
-      housekeeping: 'Clean' as const,
-      operational: 'In Service' as const,
-      pricePerNight: formData.roomType === 'Presidential' ? 750 : formData.roomType === 'Suite' ? 350 : formData.roomType === 'Deluxe' ? 220 : 160,
-      facilities: formData.facilities && formData.facilities.length > 0 ? formData.facilities : ['AC', 'WiFi', 'TV'],
-    };
+    setSubmitting(true);
+    setErrorMessage('');
     try {
-      const currentFleet = loadHotelRoomsFleet();
-      const filtered = currentFleet.filter((r) => r.roomNumber !== roomNum && r.id !== roomNum);
-      const updated = [...filtered, newRoomItem];
-      saveHotelRoomsFleet(updated);
-    } catch (_) {}
-
-    setShowSuccessModal(true);
+      await createHotelRoomApi({
+        roomNumber: roomNum,
+        building: formData.building,
+        floor: parseInt(formData.floor, 10) || 1,
+        roomType: formData.roomType,
+        adults: formData.adults,
+        children: formData.children,
+        extraBeds: formData.extraBeds,
+        bedConfiguration: formData.bedConfiguration,
+        pricePerNight: formData.roomType === 'Presidential' ? 750 : formData.roomType === 'Suite' ? 350 : formData.roomType === 'Deluxe' ? 220 : 160,
+        facilities: formData.facilities && formData.facilities.length > 0 ? formData.facilities : ['AC', 'WiFi', 'TV'],
+      });
+      setShowSuccessModal(true);
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : 'Unable to create room.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -71,6 +74,12 @@ export default function AddRoomPage() {
       </div>
 
       <form onSubmit={handleSubmit} className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
+        {errorMessage && (
+          <div role="alert" className="mx-6 mt-6 flex items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>{errorMessage}</span>
+          </div>
+        )}
         <div className="p-6 space-y-8">
           
           {/* Basic Info */}
@@ -159,8 +168,8 @@ export default function AddRoomPage() {
           <button type="button" onClick={() => router.back()} className="px-5 py-2 text-gray-700 font-medium hover:bg-gray-200 rounded-lg transition-colors">
             Cancel
           </button>
-          <button type="submit" className="px-5 py-2 bg-blue-600 text-white font-medium hover:bg-blue-700 rounded-lg shadow-sm transition-colors">
-            Create Room
+          <button type="submit" disabled={submitting} className="px-5 py-2 bg-blue-600 text-white font-medium hover:bg-blue-700 rounded-lg shadow-sm transition-colors disabled:opacity-50">
+            {submitting ? 'Creating Room...' : 'Create Room'}
           </button>
         </div>
       </form>

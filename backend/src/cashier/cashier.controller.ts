@@ -7,12 +7,12 @@ export class CashierController {
   constructor(private readonly service: CashierService) {}
   @Roles('SUPER_ADMIN','ADMIN','CASHIER','MANAGER')
   @Get('current') current(@AuthUser() user: any) { return this.service.current(user.propertyId, user.id); }
-  @Roles('SUPER_ADMIN','ADMIN','CASHIER')
+  @Roles('SUPER_ADMIN','ADMIN','CASHIER','MANAGER')
   @Get('shifts') history(@AuthUser() user: any) { return this.service.history(user.propertyId); }
-  @Roles('SUPER_ADMIN','ADMIN','CASHIER')
+  @Roles('SUPER_ADMIN','ADMIN','CASHIER','MANAGER')
   @Post('open') open(@AuthUser() user: any, @Body() body: any) { return this.service.open(user.propertyId, user.id, body); }
-  @Roles('SUPER_ADMIN','ADMIN','CASHIER')
+  @Roles('SUPER_ADMIN','ADMIN','CASHIER','MANAGER')
   @Post('transactions') transact(@AuthUser() user: any, @Body() body: any) { return this.service.transact(user.propertyId, user.id, body); }
-  @Roles('SUPER_ADMIN','ADMIN','CASHIER')
+  @Roles('SUPER_ADMIN','ADMIN','CASHIER','MANAGER')
   @Post('close') close(@AuthUser() user: any, @Body() body: any) { return this.service.close(user.propertyId, user.id, body); }
 }

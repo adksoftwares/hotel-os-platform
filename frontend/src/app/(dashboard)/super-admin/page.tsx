@@ -2,11 +2,23 @@
 
 import { FormEvent, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Building2, CheckCircle2, Clock3, Crown, Eye, EyeOff, KeyRound, Plus, Power, RefreshCw, ShieldCheck, Sparkles, X } from 'lucide-react';
+import { Building2, CheckCircle2, Clock3, Crown, Eye, EyeOff, KeyRound, Plus, Power, RefreshCw, ShieldCheck, Sparkles, UserPlus, X } from 'lucide-react';
 
-type Property = { id:string; name:string; propertyCode:string; city?:string|null; country?:string|null; timezone:string; currency:string; isActive:boolean; _count?:{users:number;rooms:number} };
+type PropertyOwner = { id:string; firstName:string; lastName:string; username:string|null; email:string; isActive:boolean };
+type Property = { id:string; name:string; propertyCode:string; city?:string|null; country?:string|null; timezone:string; currency:string; isActive:boolean; _count?:{users:number;rooms:number}; users?:PropertyOwner[] };
 type SupportSession = { id:string; sessionReference:string; propertyId:string; reason:string; status:string; scope:string; startedAt:string; expiresAt:string; property?:{name:string} };
 type StaffAccount = { id:string; firstName:string; lastName:string; email:string; username:string; role:string; propertyId?:string|null; isActive:boolean };
+
+const ROLE_LABELS:Record<string,string>={
+  SUPER_ADMIN:'Super Admin',
+  ADMIN:'Hotel Owner',
+  MANAGER:'Hotel Manager',
+  WAITER:'Waiter (POS)',
+  KITCHEN:'KOS Maintainer',
+  CHEF:'KOS Maintainer',
+  MAID:'Maids',
+  HOUSEKEEPING:'Maids',
+};
 
 const base=(process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001').replace(/\/$/,'');
 
@@ -18,9 +30,18 @@ export default function SuperAdminPage() {
   const [error,setError]=useState('');
   const [success,setSuccess]=useState('');
   const [saving,setSaving]=useState(false);
-  const [form,setForm]=useState({name:'',propertyCode:'',city:'',country:'Sri Lanka',timezone:'Asia/Colombo',currency:'LKR'});
+  const [form,setForm]=useState({
+    name:'',propertyCode:'',city:'',country:'Sri Lanka',timezone:'Asia/Colombo',currency:'LKR',
+    ownerFirstName:'',ownerLastName:'',ownerUsername:'',ownerEmail:'',ownerPassword:'',
+  });
   const [support,setSupport]=useState({propertyId:'',reason:'',durationHours:'1'});
   const [terminationReason,setTerminationReason]=useState('Support session completed');
+
+  // Assign Hotel Owner Modal state
+  const [ownerModalProperty,setOwnerModalProperty]=useState<Property|null>(null);
+  const [ownerForm,setOwnerForm]=useState({firstName:'',lastName:'',username:'',email:'',password:''});
+  const [ownerError,setOwnerError]=useState('');
+  const [ownerSaving,setOwnerSaving]=useState(false);
 
   // Password Reset Modal state
   const [resetTargetProperty,setResetTargetProperty]=useState<Property|null>(null);
@@ -84,7 +105,7 @@ export default function SuperAdminPage() {
     setResetError('');
     const trimmed=newPassword.trim();
     if(!selectedUserId){setResetError('Select an account to reset.');return;}
-    if(trimmed.length<12){setResetError('Password must contain at least 12 characters.');return;}
+    if(trimmed.length<4){setResetError('Password must contain at least 4 characters.');return;}
     if(newPassword!==confirmPassword){setResetError('Passwords do not match.');return;}
     setResetSaving(true);
     try{
@@ -102,13 +123,54 @@ export default function SuperAdminPage() {
   };
 
   const createProperty=async(e:FormEvent)=>{
-    e.preventDefault();setSaving(true);setError('');
+    e.preventDefault();setSaving(true);setError('');setSuccess('');
     try{
-      await request('/super-admin/properties',{method:'POST',body:JSON.stringify(form)});
-      setForm({name:'',propertyCode:'',city:'',country:'Sri Lanka',timezone:'Asia/Colombo',currency:'LKR'});
+      const created=await request('/super-admin/properties',{method:'POST',body:JSON.stringify(form)});
+      setForm({
+        name:'',propertyCode:'',city:'',country:'Sri Lanka',timezone:'Asia/Colombo',currency:'LKR',
+        ownerFirstName:'',ownerLastName:'',ownerUsername:'',ownerEmail:'',ownerPassword:'',
+      });
       await load();
+      setSuccess(created?.owner
+        ? `Property ${created.name} created with Hotel Owner @${created.owner.username}.`
+        : `Property ${created.name || ''} created.`);
     }catch(e){setError(e instanceof Error?e.message:'Property could not be created.');}
     finally{setSaving(false);}
+  };
+
+  const openAssignOwnerModal=(property:Property)=>{
+    setOwnerError('');
+    setOwnerForm({firstName:property.name,lastName:'Owner',username:'',email:'',password:''});
+    setOwnerModalProperty(property);
+  };
+
+  const submitAssignOwner=async(e:FormEvent)=>{
+    e.preventDefault();
+    if(!ownerModalProperty) return;
+    setOwnerError('');
+    if(ownerForm.password.trim().length<4){setOwnerError('Password must contain at least 4 characters.');return;}
+    setOwnerSaving(true);
+    try{
+      const created=await request('/auth/staff',{
+        method:'POST',
+        body:JSON.stringify({
+          firstName:ownerForm.firstName.trim(),
+          lastName:ownerForm.lastName.trim(),
+          username:ownerForm.username.trim().toLowerCase(),
+          email:ownerForm.email.trim().toLowerCase(),
+          password:ownerForm.password.trim(),
+          role:'ADMIN',
+          propertyId:ownerModalProperty.id,
+        }),
+      });
+      setOwnerModalProperty(null);
+      await load();
+      setSuccess(`Hotel Owner @${created.username} created for ${ownerModalProperty.name}.`);
+    }catch(err){
+      setOwnerError(err instanceof Error?err.message:'Hotel Owner could not be created.');
+    }finally{
+      setOwnerSaving(false);
+    }
   };
 
   const toggleProperty=async(property:Property)=>{
@@ -151,7 +213,10 @@ export default function SuperAdminPage() {
     <section className="grid gap-5 xl:grid-cols-[minmax(0,1.4fr)_minmax(320px,0.8fr)]">
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
         <div className="flex items-center gap-2 border-b border-slate-100 p-4"><Building2 className="h-5 w-5 text-emerald-700"/><div><h2 className="font-bold text-slate-900">Hotel properties</h2><p className="text-xs text-slate-500">Each property has its own tenant data boundary.</p></div></div>
-        {loading?<p className="p-8 text-center text-sm text-slate-500">Loading properties…</p>:properties.length===0?<p className="p-8 text-center text-sm text-slate-500">No hotel properties have been registered.</p>:<div className="divide-y divide-slate-100">{properties.map(p=><div key={p.id} className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"><div><div className="flex flex-wrap items-center gap-2"><strong className="text-sm text-slate-900">{p.name}</strong><span className="rounded-full bg-slate-100 px-2 py-0.5 font-mono text-[10px] text-slate-600">{p.propertyCode}</span><span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${p.isActive?'bg-emerald-50 text-emerald-700':'bg-slate-100 text-slate-500'}`}>{p.isActive?'ACTIVE':'SUSPENDED'}</span></div><p className="mt-1 text-xs text-slate-500">{[p.city,p.country].filter(Boolean).join(', ') || 'Location not set'} · {p.currency} · {p.timezone}</p><p className="mt-1 text-xs text-slate-400">{p._count?.users ?? 0} staff accounts · {p._count?.rooms ?? 0} rooms</p></div><div className="flex flex-wrap items-center gap-2 self-start sm:self-center"><button type="button" disabled={saving} onClick={()=>openPasswordResetModal(p)} className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-100/80 disabled:opacity-50"><KeyRound className="h-3.5 w-3.5"/>Reset Password</button><button type="button" disabled={saving} onClick={()=>void toggleProperty(p)} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"><Power className="h-3.5 w-3.5"/>{p.isActive?'Suspend':'Activate'}</button></div></div>)}</div>}
+        {loading?<p className="p-8 text-center text-sm text-slate-500">Loading properties…</p>:properties.length===0?<p className="p-8 text-center text-sm text-slate-500">No hotel properties have been registered.</p>:<div className="divide-y divide-slate-100">{properties.map(p=>{
+          const owners = (p.users && p.users.length > 0) ? p.users : staffAccounts.filter(u => u.propertyId === p.id && u.role === 'ADMIN');
+          return <div key={p.id} className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"><div><div className="flex flex-wrap items-center gap-2"><strong className="text-sm text-slate-900">{p.name}</strong><span className="rounded-full bg-slate-100 px-2 py-0.5 font-mono text-[10px] text-slate-600">{p.propertyCode}</span><span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${p.isActive?'bg-emerald-50 text-emerald-700':'bg-slate-100 text-slate-500'}`}>{p.isActive?'ACTIVE':'SUSPENDED'}</span></div><p className="mt-1 text-xs text-slate-500">{[p.city,p.country].filter(Boolean).join(', ') || 'Location not set'} · {p.currency} · {p.timezone}</p><div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-slate-500">{owners.length > 0 ? owners.map(o => <span key={o.id} className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-700"><Crown className="h-3 w-3 text-amber-500"/>Owner: @{o.username || o.email.split('@')[0]}</span>) : <span className="inline-flex items-center gap-1 rounded-md bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800 border border-amber-200/70">No Hotel Owner assigned</span>}<span className="text-slate-400">· {p._count?.users ?? 0} staff accounts · {p._count?.rooms ?? 0} rooms</span></div></div><div className="flex flex-wrap items-center gap-2 self-start sm:self-center"><button type="button" disabled={saving} onClick={()=>openAssignOwnerModal(p)} className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50/80 px-3 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-100/80 disabled:opacity-50"><UserPlus className="h-3.5 w-3.5"/>{owners.length > 0 ? 'Add Owner' : 'Assign Owner'}</button><button type="button" disabled={saving} onClick={()=>openPasswordResetModal(p)} className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-100/80 disabled:opacity-50"><KeyRound className="h-3.5 w-3.5"/>Reset Password</button><button type="button" disabled={saving} onClick={()=>void toggleProperty(p)} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"><Power className="h-3.5 w-3.5"/>{p.isActive?'Suspend':'Activate'}</button></div></div>;
+        })}</div>}
       </div>
 
       <form onSubmit={createProperty} className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5">
@@ -166,7 +231,19 @@ export default function SuperAdminPage() {
           <label className="text-xs font-semibold text-slate-600">Timezone<input required value={form.timezone} onChange={e=>setForm(v=>({...v,timezone:e.target.value}))} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"/></label>
           <label className="text-xs font-semibold text-slate-600">Currency<input required minLength={3} maxLength={3} value={form.currency} onChange={e=>setForm(v=>({...v,currency:e.target.value.toUpperCase()}))} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono"/></label>
         </div>
-        <button disabled={saving} className="w-full rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-emerald-800 disabled:opacity-50">{saving?'Saving…':'Create property'}</button>
+        <div className="pt-2 border-t border-slate-100 space-y-2.5">
+          <p className="text-xs font-bold text-slate-800 flex items-center gap-1.5"><Crown className="h-3.5 w-3.5 text-amber-500"/>Hotel Owner Account *</p>
+          <div className="grid grid-cols-2 gap-2.5">
+            <label className="text-xs font-semibold text-slate-600">First name<input required value={form.ownerFirstName} onChange={e=>setForm(v=>({...v,ownerFirstName:e.target.value}))} placeholder="e.g. Kamal" className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"/></label>
+            <label className="text-xs font-semibold text-slate-600">Last name<input required value={form.ownerLastName} onChange={e=>setForm(v=>({...v,ownerLastName:e.target.value}))} placeholder="e.g. Owner" className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"/></label>
+          </div>
+          <div className="grid grid-cols-2 gap-2.5">
+            <label className="text-xs font-semibold text-slate-600">Owner username *<input required value={form.ownerUsername} onChange={e=>setForm(v=>({...v,ownerUsername:e.target.value.toLowerCase()}))} placeholder="e.g. owner002" className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono"/></label>
+            <label className="text-xs font-semibold text-slate-600">Owner password *<input required minLength={4} value={form.ownerPassword} onChange={e=>setForm(v=>({...v,ownerPassword:e.target.value}))} placeholder="Min 4 chars" className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"/></label>
+          </div>
+          <label className="block text-xs font-semibold text-slate-600">Owner email *<input required type="email" value={form.ownerEmail} onChange={e=>setForm(v=>({...v,ownerEmail:e.target.value}))} placeholder="e.g. owner@hotel.com" className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"/></label>
+        </div>
+        <button disabled={saving} className="w-full rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-emerald-800 disabled:opacity-50">{saving?'Saving…':'Create property & Hotel Owner'}</button>
       </form>
     </section>
 
@@ -209,10 +286,24 @@ export default function SuperAdminPage() {
 
           {resetCandidates.length === 0 ? (
             <div className="space-y-4 py-2 text-sm text-slate-600">
-              <p>No staff or hotel admin accounts are linked to this property yet.</p>
+              <p>No Hotel Owner or staff accounts are linked to this property yet.</p>
               <div className="flex justify-end gap-2">
                 <button type="button" onClick={()=>setResetModalOpen(false)} className="rounded-lg bg-slate-100 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-200">Close</button>
-                <Link href="/settings/staff" className="rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800">Go to Staff Hub</Link>
+                {resetTargetProperty ? (
+                  <button
+                    type="button"
+                    onClick={()=>{
+                      const target=resetTargetProperty;
+                      setResetModalOpen(false);
+                      openAssignOwnerModal(target);
+                    }}
+                    className="rounded-lg bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800"
+                  >
+                    Assign Hotel Owner
+                  </button>
+                ) : (
+                  <Link href="/settings/staff" className="rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800">Go to Staff Hub</Link>
+                )}
               </div>
             </div>
           ) : (
@@ -229,7 +320,7 @@ export default function SuperAdminPage() {
                 >
                   {resetCandidates.map(u=>(
                     <option key={u.id} value={u.id}>
-                      {u.firstName} {u.lastName} (@{u.username}) · {u.role}
+                      {u.firstName} {u.lastName} (@{u.username}) · {ROLE_LABELS[u.role] || u.role}
                     </option>
                   ))}
                 </select>
@@ -237,7 +328,7 @@ export default function SuperAdminPage() {
 
               <div>
                 <div className="flex items-center justify-between mb-1">
-                  <label className="block text-xs font-semibold text-slate-700">New Password (min 12 characters)</label>
+                  <label className="block text-xs font-semibold text-slate-700">New Password (min 4 characters)</label>
                   <button type="button" onClick={generateStrongPassword} className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 hover:text-emerald-800">
                     <Sparkles className="h-3 w-3"/>Generate
                   </button>
@@ -246,10 +337,10 @@ export default function SuperAdminPage() {
                   <input
                     type={showPassword ? 'text' : 'password'}
                     required
-                    minLength={12}
+                    minLength={4}
                     value={newPassword}
                     onChange={e=>setNewPassword(e.target.value)}
-                    placeholder="Enter at least 12 characters"
+                    placeholder="Enter at least 4 characters"
                     className="w-full rounded-lg border border-slate-300 px-3 py-2 pr-10 text-sm"
                   />
                   <button
@@ -268,7 +359,7 @@ export default function SuperAdminPage() {
                 <input
                   type={showPassword ? 'text' : 'password'}
                   required
-                  minLength={12}
+                  minLength={4}
                   value={confirmPassword}
                   onChange={e=>setConfirmPassword(e.target.value)}
                   placeholder="Re-enter new password"
@@ -284,6 +375,41 @@ export default function SuperAdminPage() {
               </div>
             </form>
           )}
+        </div>
+      </div>
+    )}
+    {ownerModalProperty && (
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs" onClick={()=>!ownerSaving && setOwnerModalProperty(null)}/>
+        <div className="relative z-10 w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl">
+          <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-3 mb-4">
+            <div className="flex items-center gap-2.5">
+              <div className="rounded-xl bg-emerald-50 p-2 text-emerald-700 border border-emerald-200/70">
+                <Crown className="h-4 w-4 text-amber-500"/>
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-slate-900">Assign Hotel Owner</h3>
+                <p className="text-xs text-slate-500">{ownerModalProperty.name} ({ownerModalProperty.propertyCode})</p>
+              </div>
+            </div>
+            <button type="button" onClick={()=>!ownerSaving && setOwnerModalProperty(null)} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label="Close">
+              <X className="h-4 w-4"/>
+            </button>
+          </div>
+          <form onSubmit={submitAssignOwner} className="space-y-3">
+            {ownerError && <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800">{ownerError}</div>}
+            <div className="grid grid-cols-2 gap-3">
+              <label className="text-xs font-semibold text-slate-700">First name *<input required value={ownerForm.firstName} onChange={e=>setOwnerForm(v=>({...v,firstName:e.target.value}))} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"/></label>
+              <label className="text-xs font-semibold text-slate-700">Last name *<input required value={ownerForm.lastName} onChange={e=>setOwnerForm(v=>({...v,lastName:e.target.value}))} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"/></label>
+            </div>
+            <label className="block text-xs font-semibold text-slate-700">Owner username *<input required value={ownerForm.username} onChange={e=>setOwnerForm(v=>({...v,username:e.target.value.toLowerCase()}))} placeholder="e.g. owner_kvj" className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono"/></label>
+            <label className="block text-xs font-semibold text-slate-700">Owner email *<input required type="email" value={ownerForm.email} onChange={e=>setOwnerForm(v=>({...v,email:e.target.value}))} placeholder="e.g. owner@hotel.com" className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"/></label>
+            <label className="block text-xs font-semibold text-slate-700">Password (min 4 chars) *<input required minLength={4} type="password" value={ownerForm.password} onChange={e=>setOwnerForm(v=>({...v,password:e.target.value}))} placeholder="Enter password" className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"/></label>
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+              <button type="button" disabled={ownerSaving} onClick={()=>setOwnerModalProperty(null)} className="rounded-lg bg-slate-100 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-200">Cancel</button>
+              <button type="submit" disabled={ownerSaving} className="rounded-lg bg-emerald-700 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-800 disabled:opacity-50">{ownerSaving ? 'Creating…' : 'Create Hotel Owner'}</button>
+            </div>
+          </form>
         </div>
       </div>
     )}

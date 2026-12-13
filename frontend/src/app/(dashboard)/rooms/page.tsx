@@ -9,60 +9,92 @@ import {
 import { PageHeader } from '@/components/ui/PageHeader';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { Panel } from '@/components/ui/Panel';
+import { useToast } from '@/components/ui/Toast';
 
 import { 
   RoomItem, 
   loadHotelRoomsFleet, 
   saveHotelRoomsFleet,
+  fetchHotelRoomsFleet,
+  updateHotelRoomApi,
+  updateRoomHousekeepingApi,
+  updateRoomOperationalApi,
+  deleteHotelRoomApi,
   POPULAR_FACILITIES
 } from '@/lib/hotelRoomsFleet';
 
 export default function RoomBoardPage() {
+  const { toast } = useToast();
   const [filter, setFilter] = useState('All');
   const [floorFilter, setFloorFilter] = useState<number | 'All'>('All');
   const [searchQuery, setSearchQuery] = useState('');
   const [rooms, setRooms] = useState<RoomItem[]>([]);
   const [isLoaded, setIsLoaded] = useState(false);
+  const [userRole, setUserRole] = useState('MANAGER');
   const [deleteTarget, setDeleteTarget] = useState<RoomItem | null>(null);
   const [showClearConfirm, setShowClearConfirm] = useState(false);
   const [editingRoom, setEditingRoom] = useState<RoomItem | null>(null);
   const [customFacility, setCustomFacility] = useState('');
 
-  // Load persisted rooms from localStorage
-  const loadRooms = () => {
-    const loaded = loadHotelRoomsFleet();
-    setRooms(loaded);
-    setIsLoaded(true);
+  const canManageFleet = ['SUPER_ADMIN', 'ADMIN', 'MANAGER'].includes(userRole);
+
+  // Sync rooms from backend PostgreSQL + mirror to localStorage
+  const syncRooms = async () => {
+    try {
+      const fresh = await fetchHotelRoomsFleet();
+      setRooms(fresh);
+    } catch {
+      setRooms(loadHotelRoomsFleet());
+    } finally {
+      setIsLoaded(true);
+    }
   };
 
   useEffect(() => {
-    loadRooms();
-    const handleUpdate = () => loadRooms();
-    window.addEventListener('storage', handleUpdate);
-    window.addEventListener('hotel_rooms_changed', handleUpdate);
-    window.addEventListener('focus', handleUpdate);
+    try {
+      const u = JSON.parse(localStorage.getItem('user') || '{}');
+      if (u.role) setUserRole(String(u.role).toUpperCase());
+    } catch {}
+    setRooms(loadHotelRoomsFleet());
+    void syncRooms();
+
+    const handleLocalUpdate = () => setRooms(loadHotelRoomsFleet());
+    const handleFocus = () => { void syncRooms(); };
+    window.addEventListener('storage', handleLocalUpdate);
+    window.addEventListener('hotel_rooms_changed', handleLocalUpdate);
+    window.addEventListener('focus', handleFocus);
     return () => {
-      window.removeEventListener('storage', handleUpdate);
-      window.removeEventListener('hotel_rooms_changed', handleUpdate);
-      window.removeEventListener('focus', handleUpdate);
+      window.removeEventListener('storage', handleLocalUpdate);
+      window.removeEventListener('hotel_rooms_changed', handleLocalUpdate);
+      window.removeEventListener('focus', handleFocus);
     };
   }, []);
 
-  const saveRooms = (newRooms: RoomItem[]) => {
-    setRooms(newRooms);
-    saveHotelRoomsFleet(newRooms);
-  };
-
-  const handleConfirmDelete = () => {
+  const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
-    const updated = rooms.filter(r => r.id !== deleteTarget.id);
-    saveRooms(updated);
-    setDeleteTarget(null);
+    try {
+      await deleteHotelRoomApi(deleteTarget.id);
+      setRooms(loadHotelRoomsFleet());
+      toast(`Room ${deleteTarget.roomNumber} deleted.`, 'success');
+      setDeleteTarget(null);
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Unable to delete room.', 'error');
+    }
   };
 
-  const handleConfirmClearAll = () => {
-    saveRooms([]);
-    setShowClearConfirm(false);
+  const handleConfirmClearAll = async () => {
+    try {
+      for (const r of rooms) {
+        await deleteHotelRoomApi(r.id);
+      }
+      saveHotelRoomsFleet([]);
+      setRooms([]);
+      setShowClearConfirm(false);
+      toast('Cleared hotel room fleet.', 'success');
+    } catch (err) {
+      await syncRooms();
+      toast(err instanceof Error ? err.message : 'Unable to clear all rooms.', 'error');
+    }
   };
 
   const openEditModal = (room: RoomItem) => {
@@ -93,37 +125,40 @@ export default function RoomBoardPage() {
     setCustomFacility('');
   };
 
-  const handleSaveEditRoom = (e: React.FormEvent) => {
+  const handleSaveEditRoom = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingRoom) return;
     const num = editingRoom.roomNumber.trim();
     if (!num) return;
-    
-    const updated = rooms.map(r => r.id === editingRoom.id ? {
-      ...editingRoom,
-      roomNumber: num,
-      floor: Number(editingRoom.floor) || 1,
-      pricePerNight: Number(editingRoom.pricePerNight) || 160,
-      facilities: editingRoom.facilities || [],
-    } : r);
-    
-    saveRooms(updated);
-    setEditingRoom(null);
+
+    try {
+      await updateHotelRoomApi(editingRoom.id, {
+        roomNumber: num,
+        type: editingRoom.type,
+        floor: Number(editingRoom.floor) || 1,
+        pricePerNight: Number(editingRoom.pricePerNight) || 160,
+        facilities: editingRoom.facilities || [],
+      });
+      setRooms(loadHotelRoomsFleet());
+      toast(`Room ${num} updated.`, 'success');
+      setEditingRoom(null);
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Unable to save room updates.', 'error');
+    }
   };
 
-  const handleAction = (id: string, action: string) => {
-    const updated = rooms.map(room => {
-      if (room.id === id) {
-        if (action === 'Mark Dirty') return { ...room, housekeeping: 'Dirty' as const };
-        if (action === 'Mark Cleaning') return { ...room, housekeeping: 'Cleaning' as const };
-        if (action === 'Mark Clean') return { ...room, housekeeping: 'Clean' as const };
-        if (action === 'Inspect') return { ...room, housekeeping: 'Inspected' as const };
-        if (action === 'Report Maintenance') return { ...room, operational: 'Out of Order' as const };
-        if (action === 'Clear Maintenance') return { ...room, operational: 'In Service' as const };
-      }
-      return room;
-    });
-    saveRooms(updated);
+  const handleAction = async (id: string, action: string) => {
+    try {
+      if (action === 'Mark Dirty') await updateRoomHousekeepingApi(id, 'DIRTY');
+      else if (action === 'Mark Cleaning') await updateRoomHousekeepingApi(id, 'CLEANING');
+      else if (action === 'Mark Clean') await updateRoomHousekeepingApi(id, 'CLEAN');
+      else if (action === 'Inspect') await updateRoomHousekeepingApi(id, 'INSPECTED');
+      else if (action === 'Report Maintenance') await updateRoomOperationalApi(id, 'OUT_OF_SERVICE');
+      else if (action === 'Clear Maintenance') await updateRoomOperationalApi(id, 'AVAILABLE');
+      setRooms(loadHotelRoomsFleet());
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Unable to update room status.', 'error');
+    }
   };
 
   const filteredRooms = rooms.filter(room => {
@@ -171,14 +206,16 @@ export default function RoomBoardPage() {
               <Sparkles className="w-3.5 h-3.5 text-emerald-700" />
               <span>Maid Portal</span>
             </Link>
-            <Link 
-              href="/settings/rooms/new" 
-              className="hotel-button hotel-button-emerald text-xs"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Add New Room</span>
-            </Link>
-            {rooms.length > 0 && (
+            {canManageFleet && (
+              <Link 
+                href="/settings/rooms/new" 
+                className="hotel-button hotel-button-emerald text-xs"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Add New Room</span>
+              </Link>
+            )}
+            {canManageFleet && rooms.length > 0 && (
               <button 
                 type="button"
                 onClick={() => setShowClearConfirm(true)}
@@ -325,15 +362,17 @@ export default function RoomBoardPage() {
                     >
                       <Pencil className="w-3.5 h-3.5" />
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => setDeleteTarget(room)}
-                      className="p-1 text-slate-400 hover:text-rose-600 rounded hover:bg-rose-50 transition-colors"
-                      title={`Delete Room ${room.roomNumber}`}
-                      aria-label={`Delete Room ${room.roomNumber}`}
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                    {canManageFleet && (
+                      <button
+                        type="button"
+                        onClick={() => setDeleteTarget(room)}
+                        className="p-1 text-slate-400 hover:text-rose-600 rounded hover:bg-rose-50 transition-colors"
+                        title={`Delete Room ${room.roomNumber}`}
+                        aria-label={`Delete Room ${room.roomNumber}`}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                   </div>
                 </div>
 

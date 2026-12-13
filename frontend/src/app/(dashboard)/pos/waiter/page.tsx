@@ -2,13 +2,13 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import Link from 'next/link';
 import { 
-  Utensils, ArrowLeft, Plus, Minus, Trash2, Send, Flame, 
-  PauseCircle, PlayCircle, CheckCircle, Search, Users, 
-  Clock, AlertTriangle, Coffee, Sparkles, ChefHat, BellRing,
-  Smartphone, ChevronRight, ShieldCheck, RefreshCw
+  Utensils, ArrowLeft, Plus, Minus, Send, 
+  PauseCircle, PlayCircle, Search, Users, 
+  Smartphone
 } from 'lucide-react';
 import { useToast } from '@/components/ui/Toast';
 import { loadMenuCatalog } from '@/lib/hotelMenuCatalog';
+import { ReceiptModal } from '@/components/ui/ReceiptModal';
 
 export type CourseType = 'STARTER' | 'MAIN' | 'DESSERT' | 'BEVERAGE';
 
@@ -48,17 +48,23 @@ export default function WaiterHandheldPOS() {
   const [selectedTable, setSelectedTable] = useState('Table 1');
   const [guestCovers, setGuestCovers] = useState(2);
   const [waiterName, setWaiterName] = useState('Waiter Staff');
+  const [hotelName, setHotelName] = useState('Grand ADK Hotel');
   const [activeTab, setActiveTab] = useState<'All' | 'Starters' | 'Mains' | 'Desserts' | 'Beverages'>('All');
   const [searchFilter, setSearchFilter] = useState('');
   const [holdMains, setHoldMains] = useState(true);
   const [catalog, setCatalog] = useState<MenuItem[]>(MENU_CATALOG);
+  const [billInvoice, setBillInvoice] = useState<any>(null);
 
   useEffect(() => {
     try {
       const u = localStorage.getItem('user');
+      const storedPropName = localStorage.getItem('active_property_name');
+      if (storedPropName) setHotelName(storedPropName);
       if (u) {
         const parsed = JSON.parse(u);
-        if (parsed.name) setWaiterName(parsed.name);
+        const fullName = [parsed.firstName, parsed.lastName].filter(Boolean).join(' ') || parsed.name || parsed.username;
+        if (fullName) setWaiterName(fullName);
+        if (parsed.activePropertyName) setHotelName(parsed.activePropertyName);
       }
     } catch (_) {}
   }, []);
@@ -171,10 +177,10 @@ export default function WaiterHandheldPOS() {
   const tax = subtotal * 0.10;
   const total = subtotal + tax;
 
-  // Send Order to Kitchen
+  // Send Order to Kitchen & Open Bill Receipt (Samarakoon Agri shop thermal format)
   const sendToKitchen = () => {
     if (currentTicket.length === 0) {
-      toast("Please add at least one item to fire ticket!", 'error');
+      toast("Please add at least one item to send to KDS!", 'error');
       return;
     }
 
@@ -198,44 +204,35 @@ export default function WaiterHandheldPOS() {
     localStorage.setItem('kds_kots', JSON.stringify([newKot, ...existingKots]));
     window.dispatchEvent(new Event('kots_updated'));
 
-    playChime();
-    toast(`Ticket #${kotId} fired to Kitchen KDS for ${selectedTable}!`, 'success');
-  };
-
-  // Fire Mains Action Trigger
-  const fireMainsToKitchen = () => {
-    const mainsItems = currentTicket.filter(it => it.course === 'MAIN' && it.hold);
-    if (mainsItems.length === 0) {
-      toast("No mains currently held for this table.", 'info');
-      return;
-    }
-
-    // Release hold on ticket items
-    setCurrentTicket(prev => prev.map(it => it.course === 'MAIN' ? { ...it, hold: false } : it));
-    setHoldMains(false);
-
-    // Broadcast Fire Mains KOT update
-    const fireNotice = {
-      id: `FIRE-${Math.floor(Math.random() * 8999) + 1000}`,
-      table: selectedTable,
-      server: waiterName,
-      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      timestamp: Date.now(),
-      status: 'PENDING',
-      urgent: true,
-      items: mainsItems.map(it => ({
-        name: `🔥 FIRE MAINS: ${it.name}`,
+    setBillInvoice({
+      invoiceNumber: kotId,
+      createdAt: new Date().toISOString(),
+      paymentMethod: `KDS ORDER · ${selectedTable}`,
+      status: 'SENT TO KDS',
+      tableOrRoom: selectedTable,
+      items: currentTicket.map((it, idx) => ({
+        id: it.id || `item-${idx}`,
+        companyName: `${selectedTable} (${guestCovers} Covers)`,
+        productName: it.name,
+        name: it.name,
+        quantity: it.qty,
         qty: it.qty,
-        notes: `IMMEDIATE COOK REQUESTED by ${waiterName} • ${it.notes || 'Standard prep'}`
-      }))
-    };
-
-    const existingKots = JSON.parse(localStorage.getItem('kds_kots') || '[]');
-    localStorage.setItem('kds_kots', JSON.stringify([fireNotice, ...existingKots]));
-    window.dispatchEvent(new Event('kots_updated'));
+        unitPrice: it.price,
+        price: it.price,
+        discount: 0,
+        finalTotal: it.price * it.qty,
+        total: it.price * it.qty,
+      })),
+      subtotal,
+      tax,
+      totalDiscount: 0,
+      grandTotal: total,
+      amountReceived: 0,
+      balance: total,
+    });
 
     playChime();
-    toast(`🔥 MAINS FIRED! Kitchen notified to start cooking for ${selectedTable}.`, 'success');
+    toast(`Ticket #${kotId} sent to Kitchen KDS — Bill ready!`, 'success');
   };
 
   return (
@@ -314,18 +311,11 @@ export default function WaiterHandheldPOS() {
 
           <div className="flex items-center gap-2">
             <button
-              onClick={fireMainsToKitchen}
-              className="px-3.5 py-1.5 rounded-xl font-bold text-xs bg-gradient-to-r from-orange-600 to-amber-600 hover:from-orange-500 hover:to-amber-500 text-white shadow-lg shadow-orange-500/20 flex items-center gap-1.5 active:scale-95 transition"
-            >
-              <Flame className="w-4 h-4 animate-pulse text-amber-200" />
-              FIRE MAINS NOW
-            </button>
-            <button
               onClick={sendToKitchen}
-              className="px-3.5 py-1.5 rounded-xl font-bold text-xs bg-blue-600 hover:bg-blue-500 text-white shadow-lg shadow-blue-500/20 flex items-center gap-1.5 active:scale-95 transition"
+              className="px-4 py-1.5 rounded-xl font-bold text-xs bg-blue-600 hover:bg-blue-500 text-white shadow-lg shadow-blue-500/20 flex items-center gap-1.5 active:scale-95 transition"
             >
               <Send className="w-4 h-4" />
-              SEND TICKET
+              Send to KDS &amp; Bill
             </button>
           </div>
         </div>
@@ -543,15 +533,7 @@ export default function WaiterHandheldPOS() {
               <span className="text-emerald-400">Rs. {total.toFixed(2)}</span>
             </div>
 
-            <div className="grid grid-cols-2 gap-2 pt-2">
-              <button
-                onClick={fireMainsToKitchen}
-                className="w-full py-2.5 rounded-xl font-bold text-xs bg-amber-600 hover:bg-amber-500 active:scale-95 text-white flex items-center justify-center gap-1.5 transition shadow-lg shadow-amber-600/20"
-              >
-                <Flame className="w-4 h-4 text-amber-200 animate-bounce" />
-                Fire Mains
-              </button>
-
+            <div className="pt-2">
               <button
                 onClick={sendToKitchen}
                 className="w-full py-2.5 rounded-xl font-bold text-xs bg-blue-600 hover:bg-blue-500 active:scale-95 text-white flex items-center justify-center gap-1.5 transition shadow-lg shadow-blue-600/20"
@@ -564,6 +546,23 @@ export default function WaiterHandheldPOS() {
         </div>
 
       </div>
+
+      {billInvoice && (
+        <ReceiptModal
+          invoice={billInvoice}
+          user={{
+            name: waiterName,
+            shopName: hotelName,
+            shopAddress: `${selectedTable} · ${guestCovers} Covers`,
+            shopPhone: 'Restaurant POS',
+          }}
+          closeLabel="New Order"
+          onClose={() => {
+            setBillInvoice(null);
+            setCurrentTicket([]);
+          }}
+        />
+      )}
     </div>
   );
 }

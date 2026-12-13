@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { loadHotelRoomsFleet, RoomItem } from '@/lib/hotelRoomsFleet';
+import { fetchHotelRoomsFleet, loadHotelRoomsFleet, RoomItem } from '@/lib/hotelRoomsFleet';
 
 export default function RoomDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = React.use(params);
@@ -18,6 +18,7 @@ export default function RoomDetailPage({ params }: { params: Promise<{ id: strin
       }
     };
     fetchRoom();
+    void fetchHotelRoomsFleet().then(() => fetchRoom()).catch(() => {});
     window.addEventListener('storage', fetchRoom);
     window.addEventListener('hotel_rooms_changed', fetchRoom);
     return () => {

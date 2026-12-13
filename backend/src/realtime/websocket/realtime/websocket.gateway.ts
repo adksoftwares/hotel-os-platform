@@ -8,12 +8,28 @@ import {
 import { JwtService } from '@nestjs/jwt';
 import { Server, Socket } from 'socket.io';
 
-const allowedOrigins = (process.env.CORS_ORIGINS || 'http://localhost:3000')
-  .split(',')
-  .map((origin) => origin.trim())
-  .filter(Boolean);
+const getAllowedWsOrigins = () => {
+  const raw = [process.env.WEB_ORIGIN, process.env.CORS_ORIGINS]
+    .filter(Boolean)
+    .join(',');
+  if (raw) {
+    return raw.split(',').map((origin) => origin.trim()).filter(Boolean);
+  }
+  return process.env.NODE_ENV === 'production'
+    ? []
+    : ['http://localhost:3000', 'http://127.0.0.1:3000', 'http://localhost:5134', 'http://127.0.0.1:5134'];
+};
 
-@WebSocketGateway({ cors: { origin: allowedOrigins } })
+@WebSocketGateway({
+  cors: {
+    origin: (origin: string | undefined, callback: (err: Error | null, allow?: boolean) => void) => {
+      const allowed = getAllowedWsOrigins();
+      if (!origin || allowed.includes(origin)) return callback(null, true);
+      return callback(new Error('Origin is not allowed by WebSocket CORS'));
+    },
+    credentials: true,
+  },
+})
 export class WebsocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
   @WebSocketServer()
   server: Server;

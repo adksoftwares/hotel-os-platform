@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useOfflineStatus } from '@/hooks/useOfflineStatus';
 import { Modal } from '@/components/ui/Modal';
 import { ReceiptModal } from '@/components/ui/ReceiptModal';
-import { loadHotelRoomsFleet, RoomItem } from '@/lib/hotelRoomsFleet';
+import { fetchHotelRoomsFleet, loadHotelRoomsFleet, RoomItem } from '@/lib/hotelRoomsFleet';
 import { 
   UnifiedFoodItem, 
   loadMenuCatalog, 
@@ -305,6 +305,7 @@ export default function RestaurantPOS() {
       }
     };
     refreshRooms();
+    void fetchHotelRoomsFleet().then(() => refreshRooms()).catch(() => {});
     window.addEventListener('hotel_rooms_changed', refreshRooms);
     return () => window.removeEventListener('hotel_rooms_changed', refreshRooms);
   }, []);

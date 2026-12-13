@@ -203,7 +203,7 @@ export class OrganizationsService {
     if (token.length < 32 || token.length > 200) throw new BadRequestException('A valid invitation token is required');
     if (!firstName || firstName.length > 80 || !lastName || lastName.length > 80) throw new BadRequestException('First and last name are required (maximum 80 characters each)');
     if (!/^[a-z0-9._-]{3,40}$/.test(username)) throw new BadRequestException('Username must be 3–40 characters using letters, numbers, dots, underscores or hyphens');
-    if (password.length < 12 || password.length > 128) throw new BadRequestException('Password must contain 12–128 characters');
+    if (password.length < 4 || password.length > 128) throw new BadRequestException('Password must contain 4–128 characters');
     const invitation = await this.prisma.organizationInvitation.findUnique({ where: { tokenHash: this.hash(token) } });
     if (!invitation || invitation.acceptedAt || invitation.revokedAt || invitation.expiresAt <= new Date()) throw new NotFoundException('Invitation is invalid, expired or already used');
     const organization = await this.prisma.organization.findUnique({ where: { id: invitation.organizationId }, select: { id: true, name: true, status: true } });

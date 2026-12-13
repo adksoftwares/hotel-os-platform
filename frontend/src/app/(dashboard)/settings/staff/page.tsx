@@ -6,16 +6,25 @@ import {
   Users, UserPlus, Search, Edit3, Key, Trash2, 
   CheckCircle2, XCircle, ArrowLeft, Smartphone, Sparkles, 
   Phone, Mail, Lock, Eye, EyeOff, ShieldCheck, RefreshCw, X,
-  Building2, Crown, Shield
+  Building2, Crown, Shield, ChefHat, Briefcase
 } from 'lucide-react';
 import { useToast } from '@/components/ui/Toast';
 import { StaffAccount, StaffRole } from '@/lib/staffStorage';
 
 type PropertyOption = { id: string; name: string; isActive: boolean };
+type StaffTab = 'ADMIN' | 'MANAGER' | 'WAITER' | 'KITCHEN' | 'MAID';
+
+const TAB_LABELS: Record<StaffTab, string> = {
+  ADMIN: 'Hotel Owner',
+  MANAGER: 'Hotel Manager',
+  WAITER: 'Waiter',
+  KITCHEN: 'KOS Maintainer',
+  MAID: 'Maid',
+};
 
 export default function StaffManagementPage() {
   const { toast } = useToast();
-  const [activeTab, setActiveTab] = useState<'ADMIN' | 'WAITER' | 'MAID'>('ADMIN');
+  const [activeTab, setActiveTab] = useState<StaffTab>('ADMIN');
   const [staffList, setStaffList] = useState<StaffAccount[]>([]);
   const [propertyOptions, setPropertyOptions] = useState<PropertyOption[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
@@ -90,7 +99,7 @@ export default function StaffManagementPage() {
           if (parsed.role === 'SUPER_ADMIN') {
             setActiveTab('ADMIN');
           } else {
-            setActiveTab('WAITER');
+            setActiveTab('MANAGER');
           }
         }
       }
@@ -106,8 +115,14 @@ export default function StaffManagementPage() {
   }, []);
 
   // Filter staff by active tab and search query
+  const matchesTab = (role: StaffRole, tab: StaffTab) => {
+    if (tab === 'KITCHEN') return role === 'KITCHEN' || role === 'CHEF';
+    if (tab === 'MAID') return role === 'MAID' || role === 'HOUSEKEEPING';
+    return role === tab;
+  };
+
   const filteredStaff = staffList.filter((s) => {
-    if (s.role !== activeTab) return false;
+    if (!matchesTab(s.role, activeTab)) return false;
     if (searchQuery.trim() !== '') {
       const q = searchQuery.toLowerCase();
       return (
@@ -123,11 +138,24 @@ export default function StaffManagementPage() {
   });
 
   const adminCount = staffList.filter((s) => s.role === 'ADMIN').length;
+  const managerCount = staffList.filter((s) => s.role === 'MANAGER').length;
   const waiterCount = staffList.filter((s) => s.role === 'WAITER').length;
-  const maidCount = staffList.filter((s) => s.role === 'MAID').length;
+  const kitchenCount = staffList.filter((s) => s.role === 'KITCHEN' || s.role === 'CHEF').length;
+  const maidCount = staffList.filter((s) => s.role === 'MAID' || s.role === 'HOUSEKEEPING').length;
 
   // Open Create Modal
   const handleOpenCreate = () => {
+    const defaultRole: StaffRole =
+      currentUserRole === 'SUPER_ADMIN'
+        ? activeTab
+        : activeTab === 'ADMIN'
+        ? 'MANAGER'
+        : activeTab;
+    const storedUser = typeof window !== 'undefined' ? JSON.parse(localStorage.getItem('user') || '{}') : {};
+    const defaultProp =
+      currentUserRole === 'SUPER_ADMIN'
+        ? propertyOptions[0]?.name || 'Grand ADK Hotel'
+        : storedUser.activePropertyName || localStorage.getItem('active_property_name') || 'Grand ADK Hotel';
     setFormData({
       firstName: '',
       lastName: '',
@@ -135,8 +163,8 @@ export default function StaffManagementPage() {
       email: '',
       username: '',
       password: '',
-      role: activeTab,
-      property: propertyOptions[0]?.name || 'Grand ADK Hotel',
+      role: defaultRole,
+      property: defaultProp,
     });
     setShowPassText(false);
     setShowCreateModal(true);
@@ -149,8 +177,8 @@ export default function StaffManagementPage() {
         !formData.email.trim() || !formData.username.trim() || !formData.password.trim()) {
       toast('Complete all required staff fields.', 'error'); return;
     }
-    if (formData.password.length < 12) {
-      toast('Password must contain at least 12 characters.', 'error'); return;
+    if (formData.password.length < 4) {
+      toast('Password must contain at least 4 characters.', 'error'); return;
     }
     const token = localStorage.getItem('access_token');
     if (!token) { toast('Please sign in again.', 'error'); return; }
@@ -231,7 +259,7 @@ export default function StaffManagementPage() {
   const handleResetSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedStaff) return;
-    if (newPassword.length < 12) { toast('Password must contain at least 12 characters.', 'error'); return; }
+    if (newPassword.length < 4) { toast('Password must contain at least 4 characters.', 'error'); return; }
     if (newPassword !== confirmPassword) { toast('Passwords do not match.', 'error'); return; }
     const token = localStorage.getItem('access_token');
     if (!token) { toast('Please sign in again.', 'error'); return; }
@@ -253,7 +281,11 @@ export default function StaffManagementPage() {
     // Generate random password
   const generateRandomPassword = () => {
     const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
-    let rand = activeTab === 'ADMIN' ? 'Admin@' : activeTab === 'WAITER' ? 'Wait@' : 'Maid@';
+    let rand =
+      activeTab === 'ADMIN' ? 'Owner@' :
+      activeTab === 'MANAGER' ? 'Mgr@' :
+      activeTab === 'WAITER' ? 'Wait@' :
+      activeTab === 'KITCHEN' ? 'Kos@' : 'Maid@';
     for (let i = 0; i < 10; i++) {
       rand += chars.charAt(Math.floor(Math.random() * chars.length));
     }
@@ -326,7 +358,9 @@ export default function StaffManagementPage() {
                 )}
               </div>
               <p className="text-xs text-slate-500 mt-0.5">
-                Super Admin governance: Provision and manage Hotel Administrators, F&B Waitstaff, and Housekeeping Attendants.
+                {currentUserRole === 'SUPER_ADMIN'
+                  ? 'Super Admin creates Hotel Owners. Hotel Owners create Managers, Waiters, KOS Maintainers, and Maids.'
+                  : 'Hotel Owner Governance: Provision and manage Hotel Managers, Waiters, KOS Maintainers, and Maids for your property.'}
               </p>
             </div>
           </div>
@@ -342,26 +376,26 @@ export default function StaffManagementPage() {
         >
           <UserPlus className="w-4 h-4" />
           <span>
-            + Create {activeTab === 'ADMIN' ? 'Hotel Admin' : activeTab === 'WAITER' ? 'Waiter' : 'Maid'} Account
+            + Create {TAB_LABELS[activeTab]} Account
           </span>
         </button>
       </div>
 
-      {/* Tabs Bar: Hotel Admins, Waiters & Maids */}
+      {/* Tabs Bar: Hotel Owners (Super Admin only), Hotel Managers, Waiters, KOS Maintainers & Maids */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 mb-4 border-b border-slate-200 pb-3">
         <div className="flex flex-wrap items-center gap-2">
-          {/* Tab 1: Hotel Admins (Super Admin Control) */}
+          {/* Tab 1: Hotel Owners (Super Admin Control) */}
           {currentUserRole === 'SUPER_ADMIN' && (
             <button
               onClick={() => setActiveTab('ADMIN')}
-              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl font-bold text-xs transition-all shrink-0 ${
+              className={`flex items-center gap-2 px-3 py-2 rounded-xl font-bold text-xs transition-all shrink-0 ${
                 activeTab === 'ADMIN'
                   ? 'bg-slate-900 text-white shadow-xs'
                   : 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-200'
               }`}
             >
               <Crown className="w-3.5 h-3.5 text-amber-400" />
-              <span>Hotel Admins</span>
+              <span>Hotel Owners</span>
               <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
                 activeTab === 'ADMIN' ? 'bg-slate-800 text-white' : 'bg-slate-100 text-slate-700'
               }`}>
@@ -370,10 +404,28 @@ export default function StaffManagementPage() {
             </button>
           )}
 
-          {/* Tab 2: Waiters */}
+          {/* Tab 2: Hotel Managers */}
+          <button
+            onClick={() => setActiveTab('MANAGER')}
+            className={`flex items-center gap-2 px-3 py-2 rounded-xl font-bold text-xs transition-all shrink-0 ${
+              activeTab === 'MANAGER'
+                ? 'bg-slate-900 text-white shadow-xs'
+                : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
+            }`}
+          >
+            <Briefcase className="w-3.5 h-3.5 text-sky-500" />
+            <span>Hotel Managers</span>
+            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+              activeTab === 'MANAGER' ? 'bg-slate-800 text-white' : 'bg-slate-100 text-slate-700'
+            }`}>
+              {managerCount}
+            </span>
+          </button>
+
+          {/* Tab 3: Waiters */}
           <button
             onClick={() => setActiveTab('WAITER')}
-            className={`flex items-center gap-2 px-3.5 py-2 rounded-xl font-bold text-xs transition-all shrink-0 ${
+            className={`flex items-center gap-2 px-3 py-2 rounded-xl font-bold text-xs transition-all shrink-0 ${
               activeTab === 'WAITER'
                 ? 'bg-slate-900 text-white shadow-xs'
                 : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
@@ -388,17 +440,35 @@ export default function StaffManagementPage() {
             </span>
           </button>
 
-          {/* Tab 3: Maids */}
+          {/* Tab 4: KOS Maintainers */}
+          <button
+            onClick={() => setActiveTab('KITCHEN')}
+            className={`flex items-center gap-2 px-3 py-2 rounded-xl font-bold text-xs transition-all shrink-0 ${
+              activeTab === 'KITCHEN'
+                ? 'bg-slate-900 text-white shadow-xs'
+                : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
+            }`}
+          >
+            <ChefHat className="w-3.5 h-3.5 text-orange-500" />
+            <span>KOS Maintainers</span>
+            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+              activeTab === 'KITCHEN' ? 'bg-slate-800 text-white' : 'bg-slate-100 text-slate-700'
+            }`}>
+              {kitchenCount}
+            </span>
+          </button>
+
+          {/* Tab 5: Maids */}
           <button
             onClick={() => setActiveTab('MAID')}
-            className={`flex items-center gap-2 px-3.5 py-2 rounded-xl font-bold text-xs transition-all shrink-0 ${
+            className={`flex items-center gap-2 px-3 py-2 rounded-xl font-bold text-xs transition-all shrink-0 ${
               activeTab === 'MAID'
                 ? 'bg-slate-900 text-white shadow-xs'
                 : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
             }`}
           >
             <Sparkles className="w-3.5 h-3.5 text-emerald-400" />
-            <span>Maids (Housekeeping)</span>
+            <span>Maids</span>
             <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
               activeTab === 'MAID' ? 'bg-slate-800 text-white' : 'bg-slate-100 text-slate-700'
             }`}>
@@ -414,14 +484,14 @@ export default function StaffManagementPage() {
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder={`Search ${activeTab === 'ADMIN' ? 'hotel admins' : activeTab === 'WAITER' ? 'waiters' : 'maids'}...`}
+            placeholder={`Search ${TAB_LABELS[activeTab].toLowerCase()}s...`}
             className="w-full pl-9 pr-3 py-2 bg-white rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-slate-900/20 font-medium"
           />
         </div>
       </div>
 
-      {/* Super Admin Control Banner (Displayed when on Hotel Admins Tab) */}
-      {activeTab === 'ADMIN' && (
+      {/* Super Admin Control Banner (Displayed when on Hotel Owners Tab) */}
+      {activeTab === 'ADMIN' && currentUserRole === 'SUPER_ADMIN' && (
         <div className="mb-4 p-4 rounded-2xl bg-slate-900 text-white flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-sm border border-slate-800">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-slate-800 text-amber-400 flex items-center justify-center shrink-0 border border-slate-700 shadow-inner">
@@ -429,13 +499,13 @@ export default function StaffManagementPage() {
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h3 className="text-sm font-bold tracking-tight">Super Admin: Hotel Administrator Provisioning</h3>
+                <h3 className="text-sm font-bold tracking-tight">Super Admin: Hotel Owner Provisioning</h3>
                 <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-400/20 text-amber-300 border border-amber-400/30">
-                  Full Property Control
+                  Property Ownership
                 </span>
               </div>
               <p className="text-xs text-slate-300 mt-0.5">
-                Super Admins can create and authorize Hotel Administrators. Each Hotel Admin governs front office folios, restaurant KOTs, room readiness, and can provision local Waiters and Maids for their assigned property.
+                Super Admin creates Hotel Owners. Each Hotel Owner manages their hotel and creates Hotel Managers, Waiters, KOS Maintainers, and Maids.
               </p>
             </div>
           </div>
@@ -444,7 +514,7 @@ export default function StaffManagementPage() {
             className="shrink-0 flex items-center gap-2 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs transition-colors shadow-sm"
           >
             <UserPlus className="w-4 h-4" />
-            <span>+ Add Hotel Admin</span>
+            <span>+ Add Hotel Owner</span>
           </button>
         </div>
       )}
@@ -456,7 +526,7 @@ export default function StaffManagementPage() {
             <thead>
               <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold uppercase tracking-wider text-[11px]">
                 <th className="py-3 px-4 pl-5 whitespace-nowrap">
-                  {activeTab === 'ADMIN' ? 'Administrator' : 'Staff Member'}
+                  {TAB_LABELS[activeTab]}
                 </th>
                 <th className="py-3 px-4 whitespace-nowrap">Property & Access</th>
                 <th className="py-3 px-4 whitespace-nowrap">Contact</th>
@@ -468,7 +538,7 @@ export default function StaffManagementPage() {
               {filteredStaff.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="p-8 text-center text-slate-400 text-xs">
-                    No {activeTab === 'ADMIN' ? 'hotel administrator' : activeTab === 'WAITER' ? 'waiter' : 'maid'} accounts found matching your query.
+                    No {TAB_LABELS[activeTab].toLowerCase()} accounts found matching your query.
                   </td>
                 </tr>
               ) : (
@@ -479,14 +549,18 @@ export default function StaffManagementPage() {
                         <div className={`w-9 h-9 rounded-xl shrink-0 flex items-center justify-center font-bold text-xs shadow-xs ${
                           staff.role === 'ADMIN'
                             ? 'bg-slate-100 text-slate-800 border border-slate-200'
+                            : staff.role === 'MANAGER'
+                            ? 'bg-sky-100 text-sky-800 border border-sky-200'
                             : staff.role === 'WAITER'
                             ? 'bg-amber-100 text-amber-800 border border-amber-200'
+                            : staff.role === 'KITCHEN' || staff.role === 'CHEF'
+                            ? 'bg-orange-100 text-orange-800 border border-orange-200'
                             : 'bg-emerald-100 text-emerald-800 border border-emerald-200'
                         }`}>
                           {staff.role === 'ADMIN' ? (
-                            <ShieldCheck className="w-4 h-4 text-slate-700" />
+                            <Crown className="w-4 h-4 text-amber-500" />
                           ) : (
-                            `${staff.firstName[0]}${staff.lastName[0]}`
+                            `${staff.firstName[0] || ''}${staff.lastName[0] || ''}`
                           )}
                         </div>
                         <div className="min-w-0">
@@ -496,7 +570,12 @@ export default function StaffManagementPage() {
                             </span>
                             {staff.role === 'ADMIN' && (
                               <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-slate-100 text-slate-700 border border-slate-200">
-                                Admin
+                                Owner
+                              </span>
+                            )}
+                            {staff.role === 'MANAGER' && (
+                              <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-sky-50 text-sky-700 border border-sky-200">
+                                Manager
                               </span>
                             )}
                           </div>
@@ -518,24 +597,38 @@ export default function StaffManagementPage() {
                         <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border whitespace-nowrap ${
                           staff.role === 'ADMIN'
                             ? 'bg-slate-100 text-slate-700 border-slate-200'
+                            : staff.role === 'MANAGER'
+                            ? 'bg-sky-50 text-sky-800 border-sky-200'
                             : staff.role === 'WAITER'
                             ? 'bg-amber-50 text-amber-800 border-amber-200'
+                            : staff.role === 'KITCHEN' || staff.role === 'CHEF'
+                            ? 'bg-orange-50 text-orange-800 border-orange-200'
                             : 'bg-emerald-50 text-emerald-800 border-emerald-200'
                         }`}>
                           {staff.role === 'ADMIN' ? (
                             <>
                               <Crown className="w-2.5 h-2.5 text-amber-500 shrink-0" />
-                              <span>Full OS Access</span>
+                              <span>Hotel Owner</span>
+                            </>
+                          ) : staff.role === 'MANAGER' ? (
+                            <>
+                              <Briefcase className="w-2.5 h-2.5 text-sky-600 shrink-0" />
+                              <span>Hotel Manager</span>
                             </>
                           ) : staff.role === 'WAITER' ? (
                             <>
                               <Smartphone className="w-2.5 h-2.5 text-amber-600 shrink-0" />
-                              <span>POS Handheld</span>
+                              <span>Waiter (POS)</span>
+                            </>
+                          ) : staff.role === 'KITCHEN' || staff.role === 'CHEF' ? (
+                            <>
+                              <ChefHat className="w-2.5 h-2.5 text-orange-600 shrink-0" />
+                              <span>KOS Maintainer</span>
                             </>
                           ) : (
                             <>
                               <Sparkles className="w-2.5 h-2.5 text-emerald-600 shrink-0" />
-                              <span>Housekeeping</span>
+                              <span>Maids</span>
                             </>
                           )}
                         </span>
@@ -639,12 +732,12 @@ export default function StaffManagementPage() {
                 </div>
                 <div>
                   <h3 className="text-base font-bold text-slate-900">
-                    Create {formData.role === 'ADMIN' ? 'Hotel Administrator' : formData.role === 'WAITER' ? 'Waiter' : 'Maid'} Account
+                    Create {TAB_LABELS[(formData.role as StaffTab) in TAB_LABELS ? (formData.role as StaffTab) : 'MANAGER']} Account
                   </h3>
                   <p className="text-xs text-slate-500">
                     {formData.role === 'ADMIN'
-                      ? 'Super Admin Provisioning: Grant full property management access'
-                      : 'Enter personal and workstation credentials'}
+                      ? 'Super Admin Provisioning: Create a Hotel Owner account for a property'
+                      : 'Hotel Owner Provisioning: Create property operations staff account'}
                   </p>
                 </div>
               </div>
@@ -657,18 +750,33 @@ export default function StaffManagementPage() {
               {/* Account Role Selector */}
               <div>
                 <label className="block font-semibold text-slate-700 mb-1">Account Role *</label>
-                <div className="grid grid-cols-3 gap-2">
+                <div className={`grid gap-2 ${currentUserRole === 'SUPER_ADMIN' ? 'grid-cols-2 sm:grid-cols-3' : 'grid-cols-2 sm:grid-cols-4'}`}>
+                  {currentUserRole === 'SUPER_ADMIN' && (
+                    <button
+                      type="button"
+                      onClick={() => setFormData({ ...formData, role: 'ADMIN' })}
+                      className={`py-2 px-2.5 rounded-xl border text-xs font-semibold flex flex-col items-center justify-center gap-1 transition-all ${
+                        formData.role === 'ADMIN'
+                          ? 'bg-slate-900 border-slate-900 text-white ring-2 ring-slate-900/20 font-bold'
+                          : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                      }`}
+                    >
+                      <Crown className={`w-4 h-4 ${formData.role === 'ADMIN' ? 'text-amber-400' : 'text-slate-500'}`} />
+                      <span>Hotel Owner</span>
+                    </button>
+                  )}
+
                   <button
                     type="button"
-                    onClick={() => setFormData({ ...formData, role: 'ADMIN' })}
+                    onClick={() => setFormData({ ...formData, role: 'MANAGER' })}
                     className={`py-2 px-2.5 rounded-xl border text-xs font-semibold flex flex-col items-center justify-center gap-1 transition-all ${
-                      formData.role === 'ADMIN'
-                        ? 'bg-slate-900 border-slate-900 text-white ring-2 ring-slate-900/20 font-bold'
+                      formData.role === 'MANAGER'
+                        ? 'bg-sky-50 border-sky-300 text-sky-900 ring-2 ring-sky-400/30 font-bold'
                         : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
                     }`}
                   >
-                    <Crown className={`w-4 h-4 ${formData.role === 'ADMIN' ? 'text-amber-400' : 'text-slate-500'}`} />
-                    <span>Hotel Admin</span>
+                    <Briefcase className="w-4 h-4 text-sky-600" />
+                    <span>Hotel Manager</span>
                   </button>
 
                   <button
@@ -681,7 +789,20 @@ export default function StaffManagementPage() {
                     }`}
                   >
                     <Smartphone className="w-4 h-4 text-amber-500" />
-                    <span>Waiter POS</span>
+                    <span>Waiter</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setFormData({ ...formData, role: 'KITCHEN' })}
+                    className={`py-2 px-2.5 rounded-xl border text-xs font-semibold flex flex-col items-center justify-center gap-1 transition-all ${
+                      formData.role === 'KITCHEN'
+                        ? 'bg-orange-50 border-orange-300 text-orange-900 ring-2 ring-orange-400/30 font-bold'
+                        : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                    }`}
+                  >
+                    <ChefHat className="w-4 h-4 text-orange-500" />
+                    <span>KOS Maintainer</span>
                   </button>
 
                   <button
@@ -694,7 +815,7 @@ export default function StaffManagementPage() {
                     }`}
                   >
                     <Sparkles className="w-4 h-4 text-emerald-500" />
-                    <span>Maid Portal</span>
+                    <span>Maids</span>
                   </button>
                 </div>
               </div>
@@ -796,7 +917,7 @@ export default function StaffManagementPage() {
                       type="button"
                       onClick={() => {
                         const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
-                        let rand = formData.role === 'ADMIN' ? 'Admin@' : formData.role === 'WAITER' ? 'Wait@' : 'Maid@';
+                        let rand = formData.role === 'ADMIN' ? 'Owner@' : formData.role === 'MANAGER' ? 'Mgr@' : formData.role === 'WAITER' ? 'Wait@' : formData.role === 'KITCHEN' ? 'Kos@' : 'Maid@';
                         for (let i = 0; i < 10; i++) {
                           rand += chars.charAt(Math.floor(Math.random() * chars.length));
                         }
@@ -947,9 +1068,13 @@ export default function StaffManagementPage() {
                     onChange={(e) => setEditFormData({ ...editFormData, role: e.target.value as StaffRole })}
                     className="hotel-input text-xs"
                   >
-                    <option value="ADMIN">Hotel Administrator (Full Access)</option>
+                    {currentUserRole === 'SUPER_ADMIN' && (
+                      <option value="ADMIN">Hotel Owner (Full Property Control)</option>
+                    )}
+                    <option value="MANAGER">Hotel Manager (Operations)</option>
                     <option value="WAITER">Waiter (Waiter POS Handheld)</option>
-                    <option value="MAID">Maid (Housekeeping)</option>
+                    <option value="KITCHEN">KOS Maintainer (Kitchen Display & Menu)</option>
+                    <option value="MAID">Maids (Housekeeping)</option>
                   </select>
                 </div>
               </div>
@@ -1040,7 +1165,7 @@ export default function StaffManagementPage() {
                   <input
                     type={showPassText ? 'text' : 'password'}
                     required
-                    placeholder="Enter at least 12 characters"
+                    placeholder="Enter at least 4 characters"
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
                     className="hotel-input text-xs pr-8"

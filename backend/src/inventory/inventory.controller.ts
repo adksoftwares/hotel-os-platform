@@ -8,7 +8,7 @@ import { Roles } from '../auth/decorators/roles.decorator.js';
 export class InventoryController {
   constructor(private readonly inventoryService: InventoryService) {}
 
-  @Roles('SUPER_ADMIN', 'ADMIN', 'INVENTORY')
+  @Roles('SUPER_ADMIN', 'ADMIN', 'MANAGER', 'INVENTORY')
   @Post('stocktake')
   async recordStocktake(
     @Req() req: any,

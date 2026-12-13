@@ -6,7 +6,7 @@ import * as bcrypt from 'bcrypt';
 const HOTEL_ROLES = new Set([
   'FRONT_OFFICE', 'RECEPTIONIST', 'RESERVATIONS', 'CASHIER', 'WAITER',
   'MAID', 'HOUSEKEEPING', 'KITCHEN', 'CHEF', 'INVENTORY', 'MAINTENANCE',
-  'AUDITOR', 'ADMIN', 'SUPER_ADMIN',
+  'AUDITOR', 'MANAGER', 'ADMIN', 'SUPER_ADMIN',
 ]);
 
 @Injectable()
@@ -107,7 +107,7 @@ export class AuthService {
       throw new ForbiddenException('A property-scoped account is required');
     }
     const users = await this.prisma.user.findMany({
-      where: currentUser.role === 'SUPER_ADMIN' ? {} : { propertyId: currentUser.propertyId },
+      where: currentUser.role === 'SUPER_ADMIN' ? {} : { propertyId: currentUser.propertyId, role: { not: 'SUPER_ADMIN' } },
       include: { property: true },
       orderBy: { createdAt: 'desc' },
     });
@@ -124,13 +124,13 @@ export class AuthService {
     username: string; password: string; role?: string; property?: string; propertyId?: string;
   }) {
     if (!dto.firstName?.trim() || !dto.lastName?.trim() || !dto.email?.trim() ||
-        !dto.username?.trim() || !dto.password || dto.password.length < 12) {
-      throw new BadRequestException('Name, email, username and a password of at least 12 characters are required');
+        !dto.username?.trim() || !dto.password || dto.password.length < 4) {
+      throw new BadRequestException('Name, email, username and a password of at least 4 characters are required');
     }
     const role = (dto.role || 'FRONT_OFFICE').toUpperCase();
     if (!HOTEL_ROLES.has(role)) throw new BadRequestException('Unsupported staff role');
     if (role === 'SUPER_ADMIN' || role === 'ADMIN') {
-      if (currentUser?.role !== 'SUPER_ADMIN') throw new ForbiddenException('Only Super Admin can provision administrator accounts');
+      if (currentUser?.role !== 'SUPER_ADMIN') throw new ForbiddenException('Only Super Admin can create Hotel Owner or Super Admin accounts');
     }
     let propertyId = currentUser?.role === 'SUPER_ADMIN' ? (dto.propertyId || null) : currentUser?.propertyId;
     if (currentUser?.role === 'SUPER_ADMIN' && role !== 'SUPER_ADMIN' && !propertyId && dto.property?.trim()) {
@@ -173,6 +173,9 @@ export class AuthService {
     if (existing.role === 'SUPER_ADMIN' && currentUser?.role !== 'SUPER_ADMIN') {
       throw new ForbiddenException('Unauthorized to modify Super Admin account');
     }
+    if (existing.role === 'ADMIN' && currentUser?.role !== 'SUPER_ADMIN' && existing.id !== currentUser?.id) {
+      throw new ForbiddenException('Only Super Admin can modify Hotel Owner accounts');
+    }
     const nextEmail = dto.email?.trim().toLowerCase();
     const nextUsername = dto.username?.trim().toLowerCase();
     if (dto.email !== undefined && !nextEmail) throw new BadRequestException('Email cannot be empty');
@@ -206,7 +209,7 @@ export class AuthService {
     if (dto.isActive === false && existing.id === currentUser?.id) throw new ForbiddenException('You cannot suspend your own account');
     if (dto.isActive !== undefined) data.isActive = dto.isActive;
     if (dto.password?.trim()) {
-      if (dto.password.trim().length < 12) throw new BadRequestException('Password must contain at least 12 characters');
+      if (dto.password.trim().length < 4) throw new BadRequestException('Password must contain at least 4 characters');
       data.passwordHash = await bcrypt.hash(dto.password.trim(), 12);
     }
     const updated = await this.prisma.user.update({ where: { id }, data, include: { property: true } });
@@ -224,6 +227,9 @@ export class AuthService {
     this.assertPropertyScope(currentUser, existing.propertyId);
     if (existing.role === 'SUPER_ADMIN' || existing.id === currentUser?.id) {
       throw new ForbiddenException('This account cannot be deleted');
+    }
+    if (existing.role === 'ADMIN' && currentUser?.role !== 'SUPER_ADMIN') {
+      throw new ForbiddenException('Only Super Admin can delete Hotel Owner accounts');
     }
     await this.prisma.user.delete({ where: { id } });
     return { success: true, message: 'Account deleted successfully' };

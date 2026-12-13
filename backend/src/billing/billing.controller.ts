@@ -7,7 +7,7 @@ import { Roles } from '../auth/decorators/roles.decorator.js';
 export class BillingController {
   constructor(private billingService: BillingService) {}
 
-  @Roles('SUPER_ADMIN', 'ADMIN', 'CASHIER')
+  @Roles('SUPER_ADMIN', 'ADMIN', 'MANAGER', 'CASHIER')
   @Post('process-payment')
   async processPayment(@AuthUser() user: any, @Body() body: any) {
     return this.billingService.processPayment(
@@ -21,7 +21,7 @@ export class BillingController {
     );
   }
 
-  @Roles('SUPER_ADMIN', 'ADMIN')
+  @Roles('SUPER_ADMIN', 'ADMIN', 'MANAGER')
   @Post('refund')
   async processRefund(@AuthUser() user: any, @Body() body: any) {
     return this.billingService.processRefund(
@@ -33,7 +33,7 @@ export class BillingController {
     );
   }
 
-  @Roles('SUPER_ADMIN', 'ADMIN', 'CASHIER')
+  @Roles('SUPER_ADMIN', 'ADMIN', 'MANAGER', 'CASHIER')
   @Post('intent')
   async createIntent(): Promise<never> {
     // A fabricated client secret is not a payment intent. Never tell clients

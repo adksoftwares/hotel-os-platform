@@ -12,6 +12,7 @@ async function run() {
   }
 
   const superHash = await bcrypt.hash('Super@123', 10);
+  const superAdminCustomHash = await bcrypt.hash('Admin@123', 10);
   const hotel001Hash = await bcrypt.hash('hotel001', 10);
 
   // 1. superadmin@hotel.com
@@ -33,12 +34,13 @@ async function run() {
   // 2. super_admin@gmail.com
   await prisma.user.upsert({
     where: { email: 'super_admin@gmail.com' },
-    update: { passwordHash: superHash, role: 'SUPER_ADMIN', isActive: true },
+    update: { passwordHash: superAdminCustomHash, username: 'super_admin', role: 'SUPER_ADMIN', isActive: true },
     create: {
       email: 'super_admin@gmail.com',
+      username: 'super_admin',
       firstName: 'Super',
       lastName: 'Admin',
-      passwordHash: superHash,
+      passwordHash: superAdminCustomHash,
       role: 'SUPER_ADMIN',
       isActive: true,
       propertyId: property.id

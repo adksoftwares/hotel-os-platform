@@ -1,4 +1,4 @@
-export type StaffRole = 'WAITER' | 'MAID' | 'ADMIN' | 'SUPER_ADMIN';
+export type StaffRole = 'SUPER_ADMIN' | 'ADMIN' | 'MANAGER' | 'WAITER' | 'KITCHEN' | 'MAID' | 'CHEF' | 'HOUSEKEEPING';
 
 export interface StaffAccount {
   id: string;

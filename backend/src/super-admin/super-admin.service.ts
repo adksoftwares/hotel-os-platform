@@ -1,10 +1,13 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 import * as crypto from 'crypto';
+import * as bcrypt from 'bcrypt';
 
 type PropertyInput = {
   name?: string; propertyCode?: string; address?: string; city?: string;
   country?: string; timezone?: string; currency?: string; isActive?: boolean;
+  ownerFirstName?: string; ownerLastName?: string; ownerUsername?: string;
+  ownerEmail?: string; ownerPassword?: string;
 };
 
 @Injectable()
@@ -14,7 +17,14 @@ export class SuperAdminService {
   async listProperties() {
     return this.prisma.property.findMany({
       orderBy: { createdAt: 'desc' },
-      include: { _count: { select: { users: true, rooms: true } } },
+      include: {
+        _count: { select: { users: true, rooms: true } },
+        users: {
+          where: { role: 'ADMIN' },
+          select: { id: true, firstName: true, lastName: true, username: true, email: true, isActive: true },
+          orderBy: { createdAt: 'asc' },
+        },
+      },
     });
   }
 
@@ -33,10 +43,35 @@ export class SuperAdminService {
     }
     if (!/^[A-Z]{3}$/.test(currency)) throw new BadRequestException('Currency must be a three-letter ISO code');
     this.validateTimezone(timezone);
+
+    const hasOwnerInput = Boolean(
+      input.ownerUsername?.trim() || input.ownerEmail?.trim() || input.ownerPassword?.trim(),
+    );
+    const ownerUsername = input.ownerUsername?.trim().toLowerCase() || '';
+    const ownerEmail = input.ownerEmail?.trim().toLowerCase() || '';
+    const ownerPassword = input.ownerPassword?.trim() || '';
+    const ownerFirstName = input.ownerFirstName?.trim() || name;
+    const ownerLastName = input.ownerLastName?.trim() || 'Owner';
+
+    if (hasOwnerInput) {
+      if (!ownerUsername || !ownerEmail || ownerPassword.length < 4) {
+        throw new BadRequestException('Hotel owner username, email, and a password of at least 4 characters are required');
+      }
+      const duplicateUser = await this.prisma.user.findFirst({
+        where: { OR: [{ email: ownerEmail }, { username: ownerUsername }] },
+      });
+      if (duplicateUser) {
+        throw new ConflictException('Hotel owner username or email is already registered');
+      }
+    }
+
     const existing = await this.prisma.property.findFirst({
       where: { OR: [{ propertyCode }, { name: { equals: name, mode: 'insensitive' } }] },
     });
     if (existing) throw new ConflictException('A property with this name or code already exists');
+
+    const ownerPasswordHash = hasOwnerInput ? await bcrypt.hash(ownerPassword, 12) : null;
+
     return this.prisma.$transaction(async tx => {
       const property = await tx.property.create({
         data: {
@@ -46,15 +81,36 @@ export class SuperAdminService {
           country: input.country?.trim() || null,
         },
       });
+      let owner: any = null;
+      if (hasOwnerInput && ownerPasswordHash) {
+        owner = await tx.user.create({
+          data: {
+            firstName: ownerFirstName,
+            lastName: ownerLastName,
+            email: ownerEmail,
+            username: ownerUsername,
+            passwordHash: ownerPasswordHash,
+            role: 'ADMIN',
+            propertyId: property.id,
+            isActive: true,
+          },
+          select: { id: true, firstName: true, lastName: true, username: true, email: true, role: true },
+        });
+      }
       await tx.auditLog.create({
         data: {
           propertyId: property.id, userId: actorId, action: 'CREATE_PROPERTY',
           entity: 'Property', entityId: property.id,
-          after: { name: property.name, propertyCode: property.propertyCode },
-          reason: 'Property provisioned by Super Admin', timestamp: new Date(),
+          after: {
+            name: property.name,
+            propertyCode: property.propertyCode,
+            ...(owner ? { ownerUsername: owner.username, ownerEmail: owner.email } : {}),
+          },
+          reason: owner ? 'Property and Hotel Owner provisioned by Super Admin' : 'Property provisioned by Super Admin',
+          timestamp: new Date(),
         },
       });
-      return property;
+      return { ...property, owner };
     });
   }
 

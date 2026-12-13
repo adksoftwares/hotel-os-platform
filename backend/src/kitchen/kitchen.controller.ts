@@ -7,13 +7,13 @@ import { Roles } from '../auth/decorators/roles.decorator.js';
 export class KitchenController {
   constructor(private kitchenService: KitchenService) {}
 
-  @Roles('SUPER_ADMIN', 'ADMIN', 'KITCHEN', 'CHEF')
+  @Roles('SUPER_ADMIN', 'ADMIN', 'MANAGER', 'KITCHEN', 'CHEF')
   @Get('kots')
   async getKots(@AuthUser() user: any) {
     return this.kitchenService.getKots(user.propertyId);
   }
 
-  @Roles('SUPER_ADMIN', 'ADMIN', 'KITCHEN', 'CHEF')
+  @Roles('SUPER_ADMIN', 'ADMIN', 'MANAGER', 'KITCHEN', 'CHEF')
   @Post('kot/:id/status')
   async updateStatus(
     @AuthUser() user: any,

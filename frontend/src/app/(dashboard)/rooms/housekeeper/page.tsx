@@ -7,6 +7,13 @@ import {
   RotateCcw, Check, RefreshCw, Wrench, Coffee, Droplets
 } from 'lucide-react';
 import { useToast } from '@/components/ui/Toast';
+import {
+  fetchHotelRoomsFleet,
+  loadHotelRoomsFleet,
+  updateRoomHousekeepingApi,
+  updateRoomOperationalApi,
+  createRoomMaintenanceIssueApi,
+} from '@/lib/hotelRoomsFleet';
 
 interface MinibarItem {
   id: string;
@@ -17,6 +24,7 @@ interface MinibarItem {
 
 interface AssignedRoom {
   id: string;
+  backendId?: string;
   roomNumber: string;
   type: string;
   floor: number;
@@ -56,36 +64,42 @@ export default function HousekeeperPortal() {
     } catch (_) {}
   }, []);
 
-  // Load rooms from fleet storage
+  const mapFleetToAssigned = (parsed: any[]): AssignedRoom[] =>
+    parsed.map((p: any) => ({
+      id: `R${p.roomNumber || p.id}`,
+      backendId: p.id ? String(p.id) : undefined,
+      roomNumber: String(p.roomNumber || p.id),
+      type: p.type || 'Standard',
+      floor: typeof p.floor === 'number' ? p.floor : 1,
+      cleanType: 'Stayover',
+      status: ((p.housekeeping || 'CLEAN').toUpperCase() as any),
+      priority: 'NORMAL',
+      guestName: p.currentGuest || 'Vacant',
+      cleaningSeconds: 0,
+      isTimerRunning: false,
+      minibar: [
+        { id: 'mb1', name: 'Evian Sparkling Water (500ml)', price: 6.0, consumed: 0 },
+        { id: 'mb2', name: 'Belgian Dark Chocolate Bar', price: 8.0, consumed: 0 },
+        { id: 'mb3', name: 'Heineken Lager Beer', price: 9.0, consumed: 0 },
+        { id: 'mb4', name: 'Gourmet Roasted Cashews', price: 7.0, consumed: 0 },
+      ],
+      checklist: { linens: false, towels: false, amenities: false, disinfection: false }
+    }));
+
+  // Load rooms from fleet storage + sync from backend API
   const loadFleetRooms = () => {
     try {
-      const saved = localStorage.getItem('hotel_room_board_state');
-      if (saved !== null) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          const mapped: AssignedRoom[] = parsed.map((p: any) => ({
-            id: `R${p.roomNumber || p.id}`,
-            roomNumber: String(p.roomNumber || p.id),
-            type: p.type || 'Standard',
-            floor: typeof p.floor === 'number' ? p.floor : 1,
-            cleanType: 'Stayover',
-            status: ((p.housekeeping || 'CLEAN').toUpperCase() as any),
-            priority: 'NORMAL',
-            guestName: p.currentGuest || 'Vacant',
-            cleaningSeconds: 0,
-            isTimerRunning: false,
-            minibar: [
-              { id: 'mb1', name: 'Evian Sparkling Water (500ml)', price: 6.0, consumed: 0 },
-              { id: 'mb2', name: 'Belgian Dark Chocolate Bar', price: 8.0, consumed: 0 },
-              { id: 'mb3', name: 'Heineken Lager Beer', price: 9.0, consumed: 0 },
-              { id: 'mb4', name: 'Gourmet Roasted Cashews', price: 7.0, consumed: 0 },
-            ],
-            checklist: { linens: false, towels: false, amenities: false, disinfection: false }
-          }));
-          setRooms(mapped);
-          setSelectedRoomId(prev => (mapped.some(m => m.id === prev) ? prev : mapped[0]?.id || ''));
-          return;
-        }
+      const parsed = loadHotelRoomsFleet();
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        const mapped = mapFleetToAssigned(parsed);
+        setRooms(prev => mapped.map(m => {
+          const existing = prev.find(e => e.id === m.id);
+          return existing
+            ? { ...m, cleaningSeconds: existing.cleaningSeconds, isTimerRunning: existing.isTimerRunning, checklist: existing.checklist, minibar: existing.minibar }
+            : m;
+        }));
+        setSelectedRoomId(prev => (mapped.some(m => m.id === prev) ? prev : mapped[0]?.id || ''));
+        return;
       }
       setRooms([]);
       setSelectedRoomId('');
@@ -97,14 +111,18 @@ export default function HousekeeperPortal() {
 
   useEffect(() => {
     loadFleetRooms();
+    void fetchHotelRoomsFleet().then(() => loadFleetRooms()).catch(() => {});
     const handleUpdate = () => loadFleetRooms();
+    const handleFocus = () => {
+      void fetchHotelRoomsFleet().then(() => loadFleetRooms()).catch(() => {});
+    };
     window.addEventListener('storage', handleUpdate);
     window.addEventListener('hotel_rooms_changed', handleUpdate);
-    window.addEventListener('focus', handleUpdate);
+    window.addEventListener('focus', handleFocus);
     return () => {
       window.removeEventListener('storage', handleUpdate);
       window.removeEventListener('hotel_rooms_changed', handleUpdate);
-      window.removeEventListener('focus', handleUpdate);
+      window.removeEventListener('focus', handleFocus);
     };
   }, []);
 
@@ -132,10 +150,12 @@ export default function HousekeeperPortal() {
   const handleToggleTimer = (roomId: string) => {
     let nextState = false;
     let targetRoomNumber = '';
+    let targetBackendId = '';
     setRooms(prev => prev.map(r => {
       if (r.id === roomId) {
         nextState = !r.isTimerRunning;
         targetRoomNumber = r.roomNumber;
+        targetBackendId = r.backendId || '';
         const newStatus = nextState ? 'CLEANING' : r.status;
         toast(nextState ? `Started cleaning timer for Room ${r.roomNumber}` : `Paused timer for Room ${r.roomNumber}`, 'info');
         return { ...r, isTimerRunning: nextState, status: newStatus };
@@ -144,6 +164,9 @@ export default function HousekeeperPortal() {
     }));
 
     if (nextState && targetRoomNumber) {
+      if (targetBackendId) {
+        void updateRoomHousekeepingApi(targetBackendId, 'CLEANING').catch(() => {});
+      }
       try {
         const roomBoard = JSON.parse(localStorage.getItem('hotel_room_board_state') || '[]');
         if (Array.isArray(roomBoard)) {
@@ -252,6 +275,10 @@ export default function HousekeeperPortal() {
       return r;
     }));
 
+    if (room.backendId) {
+      void updateRoomHousekeepingApi(room.backendId, 'CLEAN').catch(() => {});
+    }
+
     // Update Room Board state
     try {
       const roomBoard = JSON.parse(localStorage.getItem('hotel_room_board_state') || '[]');
@@ -276,6 +303,10 @@ export default function HousekeeperPortal() {
       return;
     }
     const targetRoom = activeRoom?.roomNumber || '';
+    if (activeRoom?.backendId) {
+      void createRoomMaintenanceIssueApi(activeRoom.backendId, maintDescription.trim(), maintPriority).catch(() => {});
+      void updateRoomOperationalApi(activeRoom.backendId, 'OUT_OF_SERVICE').catch(() => {});
+    }
     
     // 1. Save issue to Maintenance Kanban board
     try {

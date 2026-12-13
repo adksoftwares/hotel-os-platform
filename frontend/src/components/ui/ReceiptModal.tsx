@@ -9,9 +9,10 @@ interface ReceiptModalProps {
   user?: any;
   onClose: () => void;
   isOpen?: boolean;
+  closeLabel?: string;
 }
 
-export function ReceiptModal({ invoice, user = { name: 'Admin Cashier' }, onClose }: ReceiptModalProps) {
+export function ReceiptModal({ invoice, user = { name: 'Admin Cashier' }, onClose, closeLabel = 'New Sale' }: ReceiptModalProps) {
   const [paperSize, setPaperSize] = useState<'80mm' | '58mm'>('80mm');
   const [dynamicHeightMm, setDynamicHeightMm] = useState<number | 'auto'>('auto');
   const receiptRef = useRef<HTMLDivElement>(null);
@@ -131,6 +132,12 @@ export function ReceiptModal({ invoice, user = { name: 'Admin Cashier' }, onClos
       doc.text("Subtotal:", margin, finalY);
       doc.text(`Rs. ${Number(invoice.subtotal || 0).toFixed(2)}`, width - margin, finalY, { align: "right" });
       finalY += 4;
+
+      if (Number(invoice.tax || 0) > 0) {
+        doc.text("Tax:", margin, finalY);
+        doc.text(`Rs. ${Number(invoice.tax || 0).toFixed(2)}`, width - margin, finalY, { align: "right" });
+        finalY += 4;
+      }
       
       doc.text("Total Discount:", margin, finalY);
       doc.text(`- Rs. ${Number(invoice.totalDiscount ?? invoice.discount ?? 0).toFixed(2)}`, width - margin, finalY, { align: "right" });
@@ -263,7 +270,7 @@ export function ReceiptModal({ invoice, user = { name: 'Admin Cashier' }, onClos
                 <Printer className="w-4 h-4 mr-1" /> Print
               </button>
               <button onClick={onClose} className="bg-gray-200 text-gray-800 px-3 py-1.5 rounded hover:bg-gray-300 text-sm">
-                New Sale
+                {closeLabel}
               </button>
             </div>
           </div>
@@ -382,6 +389,12 @@ export function ReceiptModal({ invoice, user = { name: 'Admin Cashier' }, onClos
                   <span>Subtotal:</span>
                   <span>Rs. {Number(invoice?.subtotal || 0).toFixed(2)}</span>
                 </div>
+                {Number(invoice?.tax || 0) > 0 && (
+                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                    <span>Tax:</span>
+                    <span>Rs. {Number(invoice?.tax || 0).toFixed(2)}</span>
+                  </div>
+                )}
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span>Total Discount:</span>
                   <span>- Rs. {Number(invoice?.totalDiscount ?? invoice?.discount ?? 0).toFixed(2)}</span>
@@ -402,7 +415,7 @@ export function ReceiptModal({ invoice, user = { name: 'Admin Cashier' }, onClos
                   <span>Payment Status:</span>
                   <span style={{ fontWeight: 'bold' }}>{invoice?.status || 'PAID'}</span>
                 </div>
-                {(invoice?.paymentMethod === 'CASH' || invoice?.amountReceived) && (
+                {(invoice?.paymentMethod === 'CASH' || Number(invoice?.amountReceived || 0) > 0) && (
                   <>
                     <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                       <span>Amount Received:</span>

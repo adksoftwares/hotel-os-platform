@@ -7,7 +7,7 @@ import {
   Printer, LogIn, LogOut, Bed, Clock
 } from 'lucide-react';
 import { useToast } from '@/components/ui/Toast';
-import { loadHotelRoomsFleet, RoomItem, saveHotelRoomsFleet } from '@/lib/hotelRoomsFleet';
+import { fetchHotelRoomsFleet, loadHotelRoomsFleet, RoomItem, saveHotelRoomsFleet } from '@/lib/hotelRoomsFleet';
 
 type AccompanyingGuest = {
   id: string;
@@ -51,13 +51,15 @@ export default function FrontDesk() {
 
   useEffect(() => {
     refreshFleet();
+    void fetchHotelRoomsFleet().then(() => refreshFleet()).catch(() => {});
+    const onFocus = () => { void fetchHotelRoomsFleet().then(() => refreshFleet()).catch(() => {}); };
     window.addEventListener('hotel_rooms_changed', refreshFleet);
     window.addEventListener('storage', refreshFleet);
-    window.addEventListener('focus', refreshFleet);
+    window.addEventListener('focus', onFocus);
     return () => {
       window.removeEventListener('hotel_rooms_changed', refreshFleet);
       window.removeEventListener('storage', refreshFleet);
-      window.removeEventListener('focus', refreshFleet);
+      window.removeEventListener('focus', onFocus);
     };
   }, []);
 

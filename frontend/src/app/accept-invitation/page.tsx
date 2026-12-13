@@ -27,7 +27,7 @@ export default function AcceptInvitationPage() {
     setError('');
     if (!token) { setError('This invitation link is missing its secure token. Ask your hotel group administrator to send a new invitation.'); return; }
     if (password !== confirmPassword) { setError('The passwords do not match.'); return; }
-    if (password.length < 12) { setError('Choose a password with at least 12 characters.'); return; }
+    if (password.length < 4) { setError('Choose a password with at least 4 characters.'); return; }
     setLoading(true);
     try {
       const base = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001').replace(/\/$/, '');
@@ -78,10 +78,10 @@ export default function AcceptInvitationPage() {
           <span className="mt-1 block font-normal text-slate-500">3–40 letters, numbers, dots, underscores or hyphens.</span>
         </label>
         <label className="block text-xs font-semibold text-slate-700">Create password
-          <span className="mt-1 flex items-center gap-2 rounded-xl border border-slate-300 px-3 focus-within:ring-2 focus-within:ring-emerald-500"><Lock className="h-4 w-4 text-slate-400"/><input required minLength={12} maxLength={128} autoComplete="new-password" type={showPassword?'text':'password'} value={password} onChange={e=>setPassword(e.target.value)} className="min-w-0 flex-1 py-3 text-sm outline-none" placeholder="At least 12 characters"/><button type="button" onClick={()=>setShowPassword(v=>!v)} aria-label={showPassword?'Hide password':'Show password'}>{showPassword?<EyeOff className="h-4 w-4"/>:<Eye className="h-4 w-4"/>}</button></span>
+          <span className="mt-1 flex items-center gap-2 rounded-xl border border-slate-300 px-3 focus-within:ring-2 focus-within:ring-emerald-500"><Lock className="h-4 w-4 text-slate-400"/><input required minLength={4} maxLength={128} autoComplete="new-password" type={showPassword?'text':'password'} value={password} onChange={e=>setPassword(e.target.value)} className="min-w-0 flex-1 py-3 text-sm outline-none" placeholder="At least 4 characters"/><button type="button" onClick={()=>setShowPassword(v=>!v)} aria-label={showPassword?'Hide password':'Show password'}>{showPassword?<EyeOff className="h-4 w-4"/>:<Eye className="h-4 w-4"/>}</button></span>
         </label>
         <label className="block text-xs font-semibold text-slate-700">Confirm password
-          <input required minLength={12} maxLength={128} autoComplete="new-password" type="password" value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-3 text-sm outline-none focus:ring-2 focus:ring-emerald-500" placeholder="Enter your password again"/>
+          <input required minLength={4} maxLength={128} autoComplete="new-password" type="password" value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-3 text-sm outline-none focus:ring-2 focus:ring-emerald-500" placeholder="Enter your password again"/>
         </label>
         <button disabled={loading || !token} className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-700 px-4 py-3.5 text-sm font-bold text-white transition hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-50">{loading?'Creating secure account…':'Create account & accept invitation'}<ArrowRight className="h-4 w-4"/></button>
         <p className="text-center text-xs text-slate-500">The email address and group access are verified against your one-time invitation.</p>
