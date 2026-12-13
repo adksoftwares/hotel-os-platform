@@ -872,12 +872,13 @@ export default function ReservationsPage() {
                 </div>
 
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Rate Per Night (Rs.)</label>
+                  <label className="block font-semibold text-slate-700 mb-1">Room Type Base Rate (read-only)</label>
                   <input
                     type="number"
                     min="0"
                     value={formData.ratePerNight}
-                    onChange={(e) => setFormData({ ...formData, ratePerNight: Math.max(0, Number(e.target.value)) })}
+                    readOnly
+                    aria-readonly="true"
                     className="w-full px-3.5 py-2 rounded-xl border border-slate-200 focus:ring-2 focus:ring-blue-500 outline-none"
                   />
                 </div>
