@@ -209,6 +209,10 @@ export default function ReservationsPage() {
       toast('Guest name is required.', 'error');
       return;
     }
+    if (!formData.email.trim() && !formData.phone.trim()) {
+      toast('Provide at least one guest contact method: email or phone.', 'error');
+      return;
+    }
     if (formData.checkOut <= formData.checkIn) {
       toast('Check-out must be after check-in.', 'error');
       return;
