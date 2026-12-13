@@ -1,22 +1,37 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useState } from 'react';
-import { Building2, Crown, Plus, RefreshCw, ShieldCheck, Power, Clock3 } from 'lucide-react';
+import Link from 'next/link';
+import { Building2, CheckCircle2, Clock3, Crown, Eye, EyeOff, KeyRound, Plus, Power, RefreshCw, ShieldCheck, Sparkles, X } from 'lucide-react';
 
 type Property = { id:string; name:string; propertyCode:string; city?:string|null; country?:string|null; timezone:string; currency:string; isActive:boolean; _count?:{users:number;rooms:number} };
 type SupportSession = { id:string; sessionReference:string; propertyId:string; reason:string; status:string; scope:string; startedAt:string; expiresAt:string; property?:{name:string} };
+type StaffAccount = { id:string; firstName:string; lastName:string; email:string; username:string; role:string; propertyId?:string|null; isActive:boolean };
 
 const base=(process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001').replace(/\/$/,'');
 
 export default function SuperAdminPage() {
   const [properties,setProperties]=useState<Property[]>([]);
   const [sessions,setSessions]=useState<SupportSession[]>([]);
+  const [staffAccounts,setStaffAccounts]=useState<StaffAccount[]>([]);
   const [loading,setLoading]=useState(true);
   const [error,setError]=useState('');
+  const [success,setSuccess]=useState('');
   const [saving,setSaving]=useState(false);
   const [form,setForm]=useState({name:'',propertyCode:'',city:'',country:'Sri Lanka',timezone:'Asia/Colombo',currency:'LKR'});
   const [support,setSupport]=useState({propertyId:'',reason:'',durationHours:'1'});
   const [terminationReason,setTerminationReason]=useState('Support session completed');
+
+  // Password Reset Modal state
+  const [resetTargetProperty,setResetTargetProperty]=useState<Property|null>(null);
+  const [resetModalOpen,setResetModalOpen]=useState(false);
+  const [resetCandidates,setResetCandidates]=useState<StaffAccount[]>([]);
+  const [selectedUserId,setSelectedUserId]=useState('');
+  const [newPassword,setNewPassword]=useState('');
+  const [confirmPassword,setConfirmPassword]=useState('');
+  const [showPassword,setShowPassword]=useState(false);
+  const [resetError,setResetError]=useState('');
+  const [resetSaving,setResetSaving]=useState(false);
 
   const request=useCallback(async(path:string,init:RequestInit={})=>{
     const token=localStorage.getItem('access_token');
@@ -30,13 +45,61 @@ export default function SuperAdminPage() {
   const load=useCallback(async()=>{
     setLoading(true);setError('');
     try{
-      const [p,s]=await Promise.all([request('/super-admin/properties'),request('/super-admin/support-sessions')]);
-      setProperties(Array.isArray(p)?p:[]);setSessions(Array.isArray(s)?s:[]);
+      const [p,s,u]=await Promise.all([request('/super-admin/properties'),request('/super-admin/support-sessions'),request('/auth/staff')]);
+      setProperties(Array.isArray(p)?p:[]);setSessions(Array.isArray(s)?s:[]);setStaffAccounts(Array.isArray(u)?u:[]);
       setSupport(v=>({...v,propertyId:v.propertyId || p?.[0]?.id || ''}));
     }catch(e){setError(e instanceof Error?e.message:'Unable to load platform data.');}
     finally{setLoading(false);}
   },[request]);
   useEffect(()=>{void load();},[load]);
+
+  const openPasswordResetModal=(property:Property|null)=>{
+    setResetError('');
+    setNewPassword('');
+    setConfirmPassword('');
+    setShowPassword(false);
+    setResetTargetProperty(property);
+    const roleOrder:Record<string,number>={ADMIN:0,MANAGER:1,FRONT_OFFICE:2,CASHIER:3,WAITER:4,MAID:5,SUPER_ADMIN:6};
+    let candidates=property
+      ? staffAccounts.filter(u=>u.propertyId===property.id)
+      : staffAccounts.filter(u=>u.role==='SUPER_ADMIN');
+    if(!property && candidates.length===0) candidates=staffAccounts;
+    const sorted=[...candidates].sort((a,b)=>(roleOrder[a.role]??99)-(roleOrder[b.role]??99));
+    setResetCandidates(sorted);
+    setSelectedUserId(sorted[0]?.id || '');
+    setResetModalOpen(true);
+  };
+
+  const generateStrongPassword=()=>{
+    const chars='ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#$';
+    let generated='Hotel@';
+    for(let i=0;i<10;i++) generated+=chars.charAt(Math.floor(Math.random()*chars.length));
+    setNewPassword(generated);
+    setConfirmPassword(generated);
+    setShowPassword(true);
+  };
+
+  const submitPasswordReset=async(e:FormEvent)=>{
+    e.preventDefault();
+    setResetError('');
+    const trimmed=newPassword.trim();
+    if(!selectedUserId){setResetError('Select an account to reset.');return;}
+    if(trimmed.length<12){setResetError('Password must contain at least 12 characters.');return;}
+    if(newPassword!==confirmPassword){setResetError('Passwords do not match.');return;}
+    setResetSaving(true);
+    try{
+      const updated=await request(`/auth/staff/${encodeURIComponent(selectedUserId)}`,{
+        method:'PATCH',
+        body:JSON.stringify({password:trimmed}),
+      });
+      setResetModalOpen(false);
+      setSuccess(`Password reset successfully for ${updated.firstName} ${updated.lastName} (@${updated.username}).`);
+    }catch(err){
+      setResetError(err instanceof Error?err.message:'Password could not be reset.');
+    }finally{
+      setResetSaving(false);
+    }
+  };
 
   const createProperty=async(e:FormEvent)=>{
     e.preventDefault();setSaving(true);setError('');
@@ -72,10 +135,14 @@ export default function SuperAdminPage() {
   return <div className="space-y-6">
     <header className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-200 bg-slate-950 p-6 text-white sm:flex-row sm:items-center">
       <div className="flex items-center gap-3"><div className="rounded-xl bg-emerald-600 p-3"><Crown className="h-6 w-6"/></div><div><p className="text-xs font-semibold uppercase tracking-widest text-emerald-300">Platform governance</p><h1 className="text-2xl font-bold">Super Admin Control Centre</h1><p className="mt-1 text-sm text-slate-300">Manage hotel properties and time-limited read-only support access.</p></div></div>
-      <button onClick={()=>void load()} disabled={loading} className="inline-flex items-center gap-2 self-start rounded-lg border border-slate-700 px-3 py-2 text-sm font-semibold hover:bg-slate-800 disabled:opacity-50"><RefreshCw className={`h-4 w-4 ${loading?'animate-spin':''}`}/>Refresh</button>
+      <div className="flex flex-wrap items-center gap-2 self-start sm:self-center">
+        <button type="button" onClick={()=>openPasswordResetModal(null)} disabled={loading} className="inline-flex items-center gap-2 rounded-lg border border-emerald-500/40 bg-emerald-600/20 px-3 py-2 text-sm font-semibold text-emerald-200 hover:bg-emerald-600/30 disabled:opacity-50"><KeyRound className="h-4 w-4"/>Reset Super Admin Password</button>
+        <button type="button" onClick={()=>void load()} disabled={loading} className="inline-flex items-center gap-2 rounded-lg border border-slate-700 px-3 py-2 text-sm font-semibold hover:bg-slate-800 disabled:opacity-50"><RefreshCw className={`h-4 w-4 ${loading?'animate-spin':''}`}/>Refresh</button>
+      </div>
     </header>
 
     {error && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">{error}</div>}
+    {success && <div role="status" className="flex items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900"><span className="flex items-center gap-2 font-medium"><CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0"/>{success}</span><button type="button" onClick={()=>setSuccess('')} className="text-emerald-700 hover:text-emerald-900" aria-label="Dismiss"><X className="h-4 w-4"/></button></div>}
 
     <div className="grid gap-3 sm:grid-cols-3">
       {[['Total properties',properties.length],['Active properties',properties.filter(p=>p.isActive).length],['Active support sessions',sessions.filter(s=>s.status==='ACTIVE' && new Date(s.expiresAt)>new Date()).length]].map(([label,value])=><article key={label} className="rounded-xl border border-slate-200 bg-white p-4"><p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</p><p className="mt-2 text-3xl font-bold tabular-nums text-slate-900">{value}</p></article>)}
@@ -84,7 +151,7 @@ export default function SuperAdminPage() {
     <section className="grid gap-5 xl:grid-cols-[minmax(0,1.4fr)_minmax(320px,0.8fr)]">
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
         <div className="flex items-center gap-2 border-b border-slate-100 p-4"><Building2 className="h-5 w-5 text-emerald-700"/><div><h2 className="font-bold text-slate-900">Hotel properties</h2><p className="text-xs text-slate-500">Each property has its own tenant data boundary.</p></div></div>
-        {loading?<p className="p-8 text-center text-sm text-slate-500">Loading properties…</p>:properties.length===0?<p className="p-8 text-center text-sm text-slate-500">No hotel properties have been registered.</p>:<div className="divide-y divide-slate-100">{properties.map(p=><div key={p.id} className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"><div><div className="flex flex-wrap items-center gap-2"><strong className="text-sm text-slate-900">{p.name}</strong><span className="rounded-full bg-slate-100 px-2 py-0.5 font-mono text-[10px] text-slate-600">{p.propertyCode}</span><span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${p.isActive?'bg-emerald-50 text-emerald-700':'bg-slate-100 text-slate-500'}`}>{p.isActive?'ACTIVE':'SUSPENDED'}</span></div><p className="mt-1 text-xs text-slate-500">{[p.city,p.country].filter(Boolean).join(', ') || 'Location not set'} · {p.currency} · {p.timezone}</p><p className="mt-1 text-xs text-slate-400">{p._count?.users ?? 0} staff accounts · {p._count?.rooms ?? 0} rooms</p></div><button disabled={saving} onClick={()=>void toggleProperty(p)} className="inline-flex items-center gap-2 self-start rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"><Power className="h-3.5 w-3.5"/>{p.isActive?'Suspend':'Activate'}</button></div>)}</div>}
+        {loading?<p className="p-8 text-center text-sm text-slate-500">Loading properties…</p>:properties.length===0?<p className="p-8 text-center text-sm text-slate-500">No hotel properties have been registered.</p>:<div className="divide-y divide-slate-100">{properties.map(p=><div key={p.id} className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"><div><div className="flex flex-wrap items-center gap-2"><strong className="text-sm text-slate-900">{p.name}</strong><span className="rounded-full bg-slate-100 px-2 py-0.5 font-mono text-[10px] text-slate-600">{p.propertyCode}</span><span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${p.isActive?'bg-emerald-50 text-emerald-700':'bg-slate-100 text-slate-500'}`}>{p.isActive?'ACTIVE':'SUSPENDED'}</span></div><p className="mt-1 text-xs text-slate-500">{[p.city,p.country].filter(Boolean).join(', ') || 'Location not set'} · {p.currency} · {p.timezone}</p><p className="mt-1 text-xs text-slate-400">{p._count?.users ?? 0} staff accounts · {p._count?.rooms ?? 0} rooms</p></div><div className="flex flex-wrap items-center gap-2 self-start sm:self-center"><button type="button" disabled={saving} onClick={()=>openPasswordResetModal(p)} className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-100/80 disabled:opacity-50"><KeyRound className="h-3.5 w-3.5"/>Reset Password</button><button type="button" disabled={saving} onClick={()=>void toggleProperty(p)} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"><Power className="h-3.5 w-3.5"/>{p.isActive?'Suspend':'Activate'}</button></div></div>)}</div>}
       </div>
 
       <form onSubmit={createProperty} className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5">
@@ -118,5 +185,107 @@ export default function SuperAdminPage() {
         <div className="max-h-[440px] divide-y divide-slate-100 overflow-y-auto">{sessions.length===0?<p className="p-8 text-center text-sm text-slate-500">No support sessions recorded.</p>:sessions.map(s=><div key={s.id} className="space-y-2 p-4"><div className="flex items-start justify-between gap-3"><div><strong className="font-mono text-xs text-slate-800">{s.sessionReference}</strong><p className="text-xs text-slate-600">{s.property?.name || 'Property'} · {s.scope}</p></div><span className="rounded-full bg-slate-100 px-2 py-1 text-[10px] font-bold text-slate-600">{new Date(s.expiresAt)<=new Date()?'EXPIRED':s.status}</span></div><p className="text-xs text-slate-500">{s.reason}</p>{s.status==='ACTIVE' && new Date(s.expiresAt)>new Date() && <button disabled={saving} onClick={()=>void terminate(s)} className="rounded-lg border border-rose-200 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-50">Terminate session</button>}</div>)}</div>
       </div>
     </section>
+
+    {resetModalOpen && (
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs" onClick={()=>!resetSaving && setResetModalOpen(false)}/>
+        <div className="relative z-10 w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl">
+          <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-3 mb-4">
+            <div className="flex items-center gap-2.5">
+              <div className="rounded-xl bg-amber-50 p-2 text-amber-700 border border-amber-200/70">
+                <KeyRound className="h-4 w-4"/>
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-slate-900">Reset Account Password</h3>
+                <p className="text-xs text-slate-500">
+                  {resetTargetProperty ? `${resetTargetProperty.name} (${resetTargetProperty.propertyCode})` : 'Platform Super Admin Account'}
+                </p>
+              </div>
+            </div>
+            <button type="button" onClick={()=>!resetSaving && setResetModalOpen(false)} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label="Close">
+              <X className="h-4 w-4"/>
+            </button>
+          </div>
+
+          {resetCandidates.length === 0 ? (
+            <div className="space-y-4 py-2 text-sm text-slate-600">
+              <p>No staff or hotel admin accounts are linked to this property yet.</p>
+              <div className="flex justify-end gap-2">
+                <button type="button" onClick={()=>setResetModalOpen(false)} className="rounded-lg bg-slate-100 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-200">Close</button>
+                <Link href="/settings/staff" className="rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800">Go to Staff Hub</Link>
+              </div>
+            </div>
+          ) : (
+            <form onSubmit={submitPasswordReset} className="space-y-4">
+              {resetError && <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800">{resetError}</div>}
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Select Account</label>
+                <select
+                  value={selectedUserId}
+                  onChange={e=>setSelectedUserId(e.target.value)}
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
+                  required
+                >
+                  {resetCandidates.map(u=>(
+                    <option key={u.id} value={u.id}>
+                      {u.firstName} {u.lastName} (@{u.username}) · {u.role}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-xs font-semibold text-slate-700">New Password (min 12 characters)</label>
+                  <button type="button" onClick={generateStrongPassword} className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 hover:text-emerald-800">
+                    <Sparkles className="h-3 w-3"/>Generate
+                  </button>
+                </div>
+                <div className="relative">
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    required
+                    minLength={12}
+                    value={newPassword}
+                    onChange={e=>setNewPassword(e.target.value)}
+                    placeholder="Enter at least 12 characters"
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 pr-10 text-sm"
+                  />
+                  <button
+                    type="button"
+                    onClick={()=>setShowPassword(v=>!v)}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  >
+                    {showPassword ? <EyeOff className="h-4 w-4"/> : <Eye className="h-4 w-4"/>}
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Confirm New Password</label>
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  required
+                  minLength={12}
+                  value={confirmPassword}
+                  onChange={e=>setConfirmPassword(e.target.value)}
+                  placeholder="Re-enter new password"
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                <button type="button" disabled={resetSaving} onClick={()=>setResetModalOpen(false)} className="rounded-lg bg-slate-100 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-200 disabled:opacity-50">Cancel</button>
+                <button type="submit" disabled={resetSaving} className="rounded-lg bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800 disabled:opacity-50">
+                  {resetSaving ? 'Updating…' : 'Update Password'}
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
+      </div>
+    )}
   </div>;
 }

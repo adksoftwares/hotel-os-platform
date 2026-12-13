@@ -232,7 +232,7 @@ export class IntegrationService {
     const event = await this.prisma.integrationEvent.create({ data: { provider, category: 'OTA', externalId, eventType: String(payload.type || 'UNKNOWN'), payload, status: 'RECEIVED' } });
     return { accepted: true, eventId: event.id, note: 'Event is durably recorded; mapping and channel-specific reservation synchronization require an enabled provider adapter.' };
   }
-}
+
   async paymentWebhook(provider: string, signature: string, payload: any) {
     const secret = process.env[this.envKey(provider, 'WEBHOOK_SECRET')];
     if (!secret || !signature) throw new BadRequestException('Payment webhook signing secret or signature is missing');
@@ -284,3 +284,4 @@ export class IntegrationService {
     }
     return { accepted: true, eventId: event.id };
   }
+}

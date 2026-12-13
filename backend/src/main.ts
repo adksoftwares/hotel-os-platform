@@ -17,7 +17,7 @@ async function bootstrap() {
       ? []
       : ['http://localhost:3000', 'http://127.0.0.1:3000'];
   app.enableCors({
-    origin: (origin, callback) => {
+    origin: (origin: string | undefined, callback: (err: Error | null, allow?: boolean) => void) => {
       if (!origin || allowedOrigins.includes(origin)) return callback(null, true);
       return callback(new Error('Origin is not allowed by CORS'));
     },

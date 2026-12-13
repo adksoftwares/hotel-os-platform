@@ -348,20 +348,20 @@ export default function StaffManagementPage() {
       </div>
 
       {/* Tabs Bar: Hotel Admins, Waiters & Maids */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4 border-b border-slate-200 pb-2">
-        <div className="flex items-center gap-2 overflow-x-auto pb-1 sm:pb-0">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 mb-4 border-b border-slate-200 pb-3">
+        <div className="flex flex-wrap items-center gap-2">
           {/* Tab 1: Hotel Admins (Super Admin Control) */}
           {currentUserRole === 'SUPER_ADMIN' && (
             <button
               onClick={() => setActiveTab('ADMIN')}
-              className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs transition-all shrink-0 ${
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl font-bold text-xs transition-all shrink-0 ${
                 activeTab === 'ADMIN'
                   ? 'bg-slate-900 text-white shadow-xs'
                   : 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-200'
               }`}
             >
-              <Crown className="w-4 h-4 text-amber-400" />
-              <span>Hotel Admins (Property Admins)</span>
+              <Crown className="w-3.5 h-3.5 text-amber-400" />
+              <span>Hotel Admins</span>
               <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
                 activeTab === 'ADMIN' ? 'bg-slate-800 text-white' : 'bg-slate-100 text-slate-700'
               }`}>
@@ -373,14 +373,14 @@ export default function StaffManagementPage() {
           {/* Tab 2: Waiters */}
           <button
             onClick={() => setActiveTab('WAITER')}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs transition-all shrink-0 ${
+            className={`flex items-center gap-2 px-3.5 py-2 rounded-xl font-bold text-xs transition-all shrink-0 ${
               activeTab === 'WAITER'
                 ? 'bg-slate-900 text-white shadow-xs'
                 : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
             }`}
           >
-            <Smartphone className="w-4 h-4 text-amber-400" />
-            <span>Waiters (F&B Waitstaff)</span>
+            <Smartphone className="w-3.5 h-3.5 text-amber-400" />
+            <span>Waiters (POS)</span>
             <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
               activeTab === 'WAITER' ? 'bg-slate-800 text-white' : 'bg-slate-100 text-slate-700'
             }`}>
@@ -391,14 +391,14 @@ export default function StaffManagementPage() {
           {/* Tab 3: Maids */}
           <button
             onClick={() => setActiveTab('MAID')}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs transition-all shrink-0 ${
+            className={`flex items-center gap-2 px-3.5 py-2 rounded-xl font-bold text-xs transition-all shrink-0 ${
               activeTab === 'MAID'
                 ? 'bg-slate-900 text-white shadow-xs'
                 : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
             }`}
           >
-            <Sparkles className="w-4 h-4 text-emerald-400" />
-            <span>Maids (Housekeeping Attendants)</span>
+            <Sparkles className="w-3.5 h-3.5 text-emerald-400" />
+            <span>Maids (Housekeeping)</span>
             <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
               activeTab === 'MAID' ? 'bg-slate-800 text-white' : 'bg-slate-100 text-slate-700'
             }`}>
@@ -408,13 +408,13 @@ export default function StaffManagementPage() {
         </div>
 
         {/* Search Input */}
-        <div className="relative w-full sm:w-72">
-          <Search className="w-3.5 h-3.5 absolute left-3 top-3 text-slate-400" />
+        <div className="relative w-full lg:w-64 shrink-0">
+          <Search className="w-3.5 h-3.5 absolute left-3 top-2.5 text-slate-400" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder={`Search ${activeTab === 'ADMIN' ? 'hotel admins' : activeTab === 'WAITER' ? 'waiters' : 'maids'} by name, property...`}
+            placeholder={`Search ${activeTab === 'ADMIN' ? 'hotel admins' : activeTab === 'WAITER' ? 'waiters' : 'maids'}...`}
             className="w-full pl-9 pr-3 py-2 bg-white rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-slate-900/20 font-medium"
           />
         </div>
@@ -451,174 +451,178 @@ export default function StaffManagementPage() {
 
       {/* Staff Accounts Table */}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
-        <table className="w-full text-left border-collapse text-xs">
-          <thead>
-            <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold uppercase tracking-wider text-[11px]">
-              <th className="p-4 pl-6">
-                {activeTab === 'ADMIN' ? 'Hotel Administrator & Username' : 'Staff Member & Username'}
-              </th>
-              <th className="p-4">Assigned Hotel Property</th>
-              <th className="p-4">Phone Number</th>
-              <th className="p-4">Email Address</th>
-              <th className="p-4">Workstation Access</th>
-              <th className="p-4">Status</th>
-              <th className="p-4">Last Shift Active</th>
-              <th className="p-4 pr-6 text-right">Actions</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {filteredStaff.length === 0 ? (
-              <tr>
-                <td colSpan={8} className="p-8 text-center text-slate-400 text-xs">
-                  No {activeTab === 'ADMIN' ? 'hotel administrator' : activeTab === 'WAITER' ? 'waiter' : 'maid'} accounts found matching your query.
-                </td>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold uppercase tracking-wider text-[11px]">
+                <th className="py-3 px-4 pl-5 whitespace-nowrap">
+                  {activeTab === 'ADMIN' ? 'Administrator' : 'Staff Member'}
+                </th>
+                <th className="py-3 px-4 whitespace-nowrap">Property & Access</th>
+                <th className="py-3 px-4 whitespace-nowrap">Contact</th>
+                <th className="py-3 px-4 whitespace-nowrap">Status & Shift</th>
+                <th className="py-3 px-4 pr-5 text-right whitespace-nowrap">Actions</th>
               </tr>
-            ) : (
-              filteredStaff.map((staff) => (
-                <tr key={staff.id} className="hover:bg-slate-50/60 transition-colors">
-                  <td className="p-4 pl-6">
-                    <div className="flex items-center gap-3">
-                      <div className={`w-9 h-9 rounded-xl flex items-center justify-center font-bold text-xs shadow-xs ${
-                        staff.role === 'ADMIN'
-                          ? 'bg-slate-100 text-slate-800 border border-slate-200'
-                          : staff.role === 'WAITER'
-                          ? 'bg-amber-100 text-amber-800 border border-amber-200'
-                          : 'bg-emerald-100 text-emerald-800 border border-emerald-200'
-                      }`}>
-                        {staff.role === 'ADMIN' ? (
-                          <ShieldCheck className="w-4 h-4 text-slate-700" />
-                        ) : (
-                          `${staff.firstName[0]}${staff.lastName[0]}`
-                        )}
-                      </div>
-                      <div>
-                        <div className="flex items-center gap-1.5">
-                          <span className="font-bold text-slate-900 block text-xs">
-                            {staff.firstName} {staff.lastName}
-                          </span>
-                          {staff.role === 'ADMIN' && (
-                            <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-slate-100 text-slate-700 border border-slate-200">
-                              Admin
-                            </span>
-                          )}
-                        </div>
-                        <span className="text-[11px] font-mono text-slate-400 block">
-                          @{staff.username} • <span className="text-[10px] text-slate-500">{staff.id}</span>
-                        </span>
-                      </div>
-                    </div>
-                  </td>
-
-                  <td className="p-4 text-slate-700 font-medium">
-                    <span className="flex items-center gap-1.5 text-xs">
-                      <Building2 className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                      <span className="truncate max-w-[180px]">
-                        {staff.property || 'Main Flagship Hotel'}
-                      </span>
-                    </span>
-                  </td>
-
-                  <td className="p-4 text-slate-700 font-medium">
-                    <span className="flex items-center gap-1.5">
-                      <Phone className="w-3 h-3 text-slate-400" />
-                      {staff.phone}
-                    </span>
-                  </td>
-
-                  <td className="p-4 text-slate-600 font-medium">
-                    <span className="flex items-center gap-1.5">
-                      <Mail className="w-3 h-3 text-slate-400" />
-                      {staff.email}
-                    </span>
-                  </td>
-
-                  <td className="p-4">
-                    <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
-                      staff.role === 'ADMIN'
-                        ? 'bg-slate-100 text-slate-800 border-slate-200'
-                        : staff.role === 'WAITER'
-                        ? 'bg-amber-50 text-amber-800 border-amber-200'
-                        : 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                    }`}>
-                      {staff.role === 'ADMIN' ? (
-                        <>
-                          <Crown className="w-3 h-3 text-amber-500" /> Hotel Admin (Full OS)
-                        </>
-                      ) : staff.role === 'WAITER' ? (
-                        <>
-                          <Smartphone className="w-3 h-3 text-amber-600" /> Waiter POS Handheld
-                        </>
-                      ) : (
-                        <>
-                          <Sparkles className="w-3 h-3 text-emerald-600" /> Maid Housekeeper
-                        </>
-                      )}
-                    </span>
-                  </td>
-
-                  <td className="p-4">
-                    <button
-                      onClick={() => handleToggleActive(staff)}
-                      title="Click to toggle account status"
-                      className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border transition-all ${
-                        staff.isActive
-                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
-                          : 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'
-                      }`}
-                    >
-                      {staff.isActive ? (
-                        <>
-                          <CheckCircle2 className="w-3 h-3" /> Active
-                        </>
-                      ) : (
-                        <>
-                          <XCircle className="w-3 h-3" /> Suspended
-                        </>
-                      )}
-                    </button>
-                  </td>
-
-                  <td className="p-4 text-slate-400 text-xs">
-                    {staff.lastLogin || 'No shift logged yet'}
-                  </td>
-
-                  <td className="p-4 pr-6 text-right">
-                    <div className="flex items-center justify-end gap-1.5">
-                      <button
-                        onClick={() => handleOpenEdit(staff)}
-                        className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors flex items-center gap-1"
-                        title="Edit profile & contact details"
-                      >
-                        <Edit3 className="w-3.5 h-3.5 text-slate-500" />
-                        <span>Edit</span>
-                      </button>
-
-                      <button
-                        onClick={() => handleOpenReset(staff)}
-                        className="px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-semibold transition-colors flex items-center gap-1"
-                        title="Reset workstation password"
-                      >
-                        <Key className="w-3.5 h-3.5 text-amber-600" />
-                        <span>Reset Password</span>
-                      </button>
-
-                      <button
-                        onClick={() => {
-                          setSelectedStaff(staff);
-                          setShowDeleteModal(true);
-                        }}
-                        className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
-                        title="Delete account"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {filteredStaff.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="p-8 text-center text-slate-400 text-xs">
+                    No {activeTab === 'ADMIN' ? 'hotel administrator' : activeTab === 'WAITER' ? 'waiter' : 'maid'} accounts found matching your query.
                   </td>
                 </tr>
-              ))
-            )}
-          </tbody>
-        </table>
+              ) : (
+                filteredStaff.map((staff) => (
+                  <tr key={staff.id} className="hover:bg-slate-50/60 transition-colors">
+                    <td className="py-3.5 px-4 pl-5 whitespace-nowrap">
+                      <div className="flex items-center gap-3">
+                        <div className={`w-9 h-9 rounded-xl shrink-0 flex items-center justify-center font-bold text-xs shadow-xs ${
+                          staff.role === 'ADMIN'
+                            ? 'bg-slate-100 text-slate-800 border border-slate-200'
+                            : staff.role === 'WAITER'
+                            ? 'bg-amber-100 text-amber-800 border border-amber-200'
+                            : 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                        }`}>
+                          {staff.role === 'ADMIN' ? (
+                            <ShieldCheck className="w-4 h-4 text-slate-700" />
+                          ) : (
+                            `${staff.firstName[0]}${staff.lastName[0]}`
+                          )}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-bold text-slate-900 text-xs">
+                              {staff.firstName} {staff.lastName}
+                            </span>
+                            {staff.role === 'ADMIN' && (
+                              <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-slate-100 text-slate-700 border border-slate-200">
+                                Admin
+                              </span>
+                            )}
+                          </div>
+                          <span className="text-[11px] font-mono text-slate-500 block mt-0.5" title={`User ID: ${staff.id}`}>
+                            @{staff.username}
+                          </span>
+                        </div>
+                      </div>
+                    </td>
+
+                    <td className="py-3.5 px-4 whitespace-nowrap">
+                      <div className="space-y-1">
+                        <span className="flex items-center gap-1.5 text-xs font-semibold text-slate-800">
+                          <Building2 className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                          <span className="truncate max-w-[160px]">
+                            {staff.property || 'Main Flagship Hotel'}
+                          </span>
+                        </span>
+                        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border whitespace-nowrap ${
+                          staff.role === 'ADMIN'
+                            ? 'bg-slate-100 text-slate-700 border-slate-200'
+                            : staff.role === 'WAITER'
+                            ? 'bg-amber-50 text-amber-800 border-amber-200'
+                            : 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                        }`}>
+                          {staff.role === 'ADMIN' ? (
+                            <>
+                              <Crown className="w-2.5 h-2.5 text-amber-500 shrink-0" />
+                              <span>Full OS Access</span>
+                            </>
+                          ) : staff.role === 'WAITER' ? (
+                            <>
+                              <Smartphone className="w-2.5 h-2.5 text-amber-600 shrink-0" />
+                              <span>POS Handheld</span>
+                            </>
+                          ) : (
+                            <>
+                              <Sparkles className="w-2.5 h-2.5 text-emerald-600 shrink-0" />
+                              <span>Housekeeping</span>
+                            </>
+                          )}
+                        </span>
+                      </div>
+                    </td>
+
+                    <td className="py-3.5 px-4 text-slate-600 whitespace-nowrap">
+                      <div className="space-y-0.5">
+                        <span className="flex items-center gap-1.5 text-xs font-medium text-slate-700">
+                          <Mail className="w-3 h-3 text-slate-400 shrink-0" />
+                          <span>{staff.email}</span>
+                        </span>
+                        <span className="flex items-center gap-1.5 text-[11px] text-slate-400">
+                          <Phone className="w-3 h-3 text-slate-400 shrink-0" />
+                          <span>{staff.phone || 'No phone set'}</span>
+                        </span>
+                      </div>
+                    </td>
+
+                    <td className="py-3.5 px-4 whitespace-nowrap">
+                      <div className="space-y-1">
+                        <button
+                          onClick={() => handleToggleActive(staff)}
+                          title="Click to toggle account status"
+                          className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border transition-all whitespace-nowrap ${
+                            staff.isActive
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+                              : 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'
+                          }`}
+                        >
+                          {staff.isActive ? (
+                            <>
+                              <CheckCircle2 className="w-3 h-3 shrink-0" />
+                              <span>Active</span>
+                            </>
+                          ) : (
+                            <>
+                              <XCircle className="w-3 h-3 shrink-0" />
+                              <span>Suspended</span>
+                            </>
+                          )}
+                        </button>
+                        <span className="block text-[11px] text-slate-400">
+                          {staff.lastLogin || 'No shift yet'}
+                        </span>
+                      </div>
+                    </td>
+
+                    <td className="py-3.5 px-4 pr-5 text-right whitespace-nowrap">
+                      <div className="inline-flex items-center justify-end gap-1.5">
+                        <button
+                          onClick={() => handleOpenEdit(staff)}
+                          className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors inline-flex items-center gap-1 whitespace-nowrap"
+                          title="Edit profile & contact details"
+                        >
+                          <Edit3 className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                          <span>Edit</span>
+                        </button>
+
+                        <button
+                          onClick={() => handleOpenReset(staff)}
+                          className="px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-semibold transition-colors inline-flex items-center gap-1 whitespace-nowrap"
+                          title="Reset workstation password"
+                        >
+                          <Key className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                          <span>Reset Password</span>
+                        </button>
+
+                        <button
+                          onClick={() => {
+                            setSelectedStaff(staff);
+                            setShowDeleteModal(true);
+                          }}
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors shrink-0"
+                          title="Delete account"
+                          aria-label="Delete account"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
       </div>
 
       {/* CREATE ACCOUNT MODAL */}
