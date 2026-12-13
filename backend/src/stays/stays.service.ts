@@ -1,4 +1,5 @@
 import { Injectable, BadRequestException, NotFoundException, ConflictException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service.js';
 import * as crypto from 'crypto';
 
@@ -12,7 +13,7 @@ export class StaysService {
       if (!property) throw new NotFoundException('Property not found');
       const reservation = await tx.reservation.findFirst({
         where: { id: reservationId, propertyId },
-        include: { guest: true }
+        include: { guest: true, roomType: true }
       });
       if (!reservation) throw new NotFoundException('Reservation not found');
       if (reservation.status !== 'CONFIRMED') {
@@ -71,6 +72,30 @@ export class StaysService {
           status: 'ACTIVE',
           actualCheckInAt: new Date()
         }
+      });
+
+      const actualCheckInAt = stay.actualCheckInAt;
+      const nights = Math.max(1, Math.ceil((reservation.expectedCheckOut.getTime() - actualCheckInAt.getTime()) / 86400000));
+      const nightlyRate = new Prisma.Decimal(reservation.roomType.basePrice);
+      const roomSubtotal = nightlyRate.mul(nights);
+      await tx.folioItem.create({
+        data: {
+          folioId: folio.id,
+          sourceType: 'ROOM_CHARGE',
+          sourceId: reservation.id,
+          description: `Room ${room.roomNumber} · ${nights} night${nights === 1 ? '' : 's'}`,
+          quantity: nights,
+          unitPrice: nightlyRate,
+          subtotal: roomSubtotal,
+          discount: 0,
+          tax: 0,
+          total: roomSubtotal,
+          currency: property.currency,
+        },
+      });
+      await tx.folio.update({
+        where: { id: folio.id, propertyId },
+        data: { subtotal: roomSubtotal, grandTotal: roomSubtotal, balance: roomSubtotal },
       });
 
       await tx.stayRoomAssignment.create({
