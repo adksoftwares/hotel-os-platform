@@ -2,10 +2,10 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { 
-  LayoutDashboard, Key, CalendarCheck, BedDouble, 
-  Utensils, ChefHat, Package, Wrench, 
-  BarChart3, Settings, Building2, List, Users, Crown, MessageSquare, Wallet, Plug, CreditCard
+import {
+  LayoutDashboard, Key, CalendarCheck, BedDouble, Utensils, ChefHat,
+  Package, Wrench, BarChart3, Settings, Building2, List, Users, Crown,
+  MessageSquare, Wallet, Plug, CreditCard, ChevronRight
 } from 'lucide-react';
 
 interface NavGroup {
@@ -20,36 +20,39 @@ interface NavGroup {
 
 const navGroups: NavGroup[] = [
   {
-    label: "FRONT OFFICE",
+    label: "OVERVIEW",
+    items: [{ name: "Dashboard", path: "/", icon: LayoutDashboard }],
+  },
+  {
+    label: "GUEST EXPERIENCE",
     items: [
-      { name: "Live Dashboard", path: "/", icon: LayoutDashboard },
       { name: "Front Desk & Stays", path: "/front-desk", icon: Key },
       { name: "Reservations", path: "/reservations", icon: CalendarCheck },
-      { name: "Room Board", path: "/rooms", icon: BedDouble },
+      { name: "Rooms", path: "/rooms", icon: BedDouble },
+      { name: "Guest Feedback", path: "/feedback", icon: MessageSquare },
     ],
   },
   {
     label: "FOOD & BEVERAGE",
     items: [
       { name: "Restaurant POS", path: "/pos", icon: Utensils },
-      { name: "Food List & Menu", path: "/restaurant/menu", icon: List },
-      { name: "Kitchen KDS", path: "/kitchen", icon: ChefHat },
+      { name: "Menu Management", path: "/restaurant/menu", icon: List },
+      { name: "Kitchen Display", path: "/kitchen", icon: ChefHat },
     ],
   },
   {
-    label: "FINANCE & OPERATIONS",
+    label: "OPERATIONS",
     items: [
       { name: "Inventory & Stock", path: "/inventory", icon: Package },
       { name: "Cashier Shifts", path: "/cashier", icon: Wallet },
-      { name: "Guest Feedback", path: "/feedback", icon: MessageSquare },
       { name: "Maintenance", path: "/maintenance", icon: Wrench },
     ],
   },
   {
-    label: "MANAGEMENT",
+    label: "BUSINESS MANAGEMENT",
     items: [
       { name: "Staff Accounts", path: "/settings/staff", icon: Users, badge: "New" },
-      { name: "Business Reports", path: "/reports", icon: BarChart3 },
+      { name: "Reports & Analytics", path: "/reports", icon: BarChart3 },
       { name: "Hotel Settings", path: "/settings", icon: Settings },
       { name: "Subscriptions", path: "/subscriptions", icon: CreditCard },
       { name: "Integrations", path: "/integrations", icon: Plug },
@@ -68,96 +71,73 @@ export function Sidebar() {
     } catch { setIsSuperAdmin(false); }
   }, []);
 
-  const isActive = (path: string) => {
-    if (path === '/') return pathname === '/';
-    return pathname.startsWith(path);
-  };
+  const isActive = (path: string) => path === '/' ? pathname === '/' : pathname.startsWith(path);
 
   return (
-    <aside className="w-64 bg-slate-900 text-slate-200 min-h-screen flex flex-col shrink-0 select-none border-r border-slate-800">
-      {/* Brand Header */}
-      <div className="p-4 h-16 border-b border-slate-800 flex items-center justify-between">
-        <Link href="/" className="flex items-center gap-2.5 group">
-          <div className="w-9 h-9 rounded-lg bg-emerald-700 text-white flex items-center justify-center font-bold shadow-sm group-hover:bg-emerald-600 transition-colors">
-            <Building2 className="w-5 h-5" />
+    <aside className="hotel-sidebar flex min-h-screen w-[264px] shrink-0 flex-col select-none border-r border-slate-200 bg-white text-slate-700">
+      <div className="flex h-[76px] items-center border-b border-slate-100 px-5">
+        <Link href="/" className="group flex items-center gap-3">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#123b43] text-white shadow-sm transition group-hover:bg-[#174b54]">
+            <Building2 className="h-5 w-5" />
           </div>
           <div>
-            <span className="font-bold text-base tracking-tight text-white block leading-tight">
-              ADK Hotel OS
-            </span>
-            <span className="text-[11px] text-slate-400 font-medium block">
-              Hospitality Workstation
-            </span>
+            <span className="block text-[15px] font-bold tracking-tight text-[#172b32]">ADK Hotel OS</span>
+            <span className="mt-0.5 block text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">Hospitality Suite</span>
           </div>
         </Link>
       </div>
 
-      {/* Navigation Links Grouped by Department */}
-      <nav aria-label="Main Navigation" className="flex-1 overflow-y-auto py-4 px-3 space-y-6">
+      <nav aria-label="Main Navigation" className="flex-1 space-y-5 overflow-y-auto px-3 py-5">
         {isSuperAdmin && (
           <div className="space-y-1">
-            <h3 className="px-3 text-[10px] font-bold text-slate-400 uppercase tracking-wider">PLATFORM</h3>
-            <ul className="mt-1 space-y-0.5">
-              <li>
-                <Link href="/super-admin" aria-current={pathname.startsWith('/super-admin') ? 'page' : undefined}
-                  className={`flex items-center gap-2.5 rounded-md px-3 py-2 text-xs font-medium transition-all ${pathname.startsWith('/super-admin') ? 'border-l-2 border-emerald-500 bg-slate-800 pl-2.5 text-white' : 'text-slate-300 hover:bg-slate-800/60 hover:text-white'}`}>
-                  <Crown className="h-4 w-4 text-amber-400" /><span>Super Admin Control</span>
-                </Link>
-              </li>
-            </ul>
+            <p className="px-3 pb-1 text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">Platform</p>
+            <Link
+              href="/super-admin"
+              aria-current={pathname.startsWith('/super-admin') ? 'page' : undefined}
+              className={`group flex items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] font-semibold transition ${pathname.startsWith('/super-admin') ? 'bg-amber-50 text-amber-900 ring-1 ring-amber-100' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'}`}
+            >
+              <Crown className="h-[17px] w-[17px] text-amber-600" />
+              <span>Super Admin Control</span>
+              <ChevronRight className="ml-auto h-3.5 w-3.5 opacity-50" />
+            </Link>
           </div>
         )}
+
         {navGroups.map((group) => (
           <div key={group.label} className="space-y-1">
-            <h3 className="px-3 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-              {group.label}
-            </h3>
-            <ul className="space-y-0.5 mt-1">
-              {group.items.map((item) => {
-                const active = isActive(item.path);
-                const Icon = item.icon;
-                return (
-                  <li key={item.path}>
-                    <Link
-                      href={item.path}
-                      aria-current={active ? "page" : undefined}
-                      className={`flex items-center justify-between px-3 py-2 rounded-md text-xs font-medium transition-all group ${
-                        active
-                          ? 'bg-slate-800 text-white font-semibold shadow-xs border-l-2 border-emerald-500 pl-2.5'
-                          : 'text-slate-300 hover:bg-slate-800/60 hover:text-white'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2.5">
-                        <Icon className={`w-4 h-4 shrink-0 transition-colors ${active ? 'text-emerald-400' : 'text-slate-400 group-hover:text-slate-200'}`} />
-                        <span>{item.name}</span>
-                      </div>
-                      {item.badge && (
-                        <span className="px-1.5 py-0.5 text-[10px] font-semibold bg-emerald-500/20 text-emerald-300 rounded">
-                          {item.badge}
-                        </span>
-                      )}
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
+            <p className="px-3 pb-1 text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">{group.label}</p>
+            {group.items.map((item) => {
+              const active = isActive(item.path);
+              const Icon = item.icon;
+              return (
+                <Link
+                  key={item.path}
+                  href={item.path}
+                  aria-current={active ? "page" : undefined}
+                  className={`group flex min-h-10 items-center gap-3 rounded-xl px-3 py-2 text-[12.5px] font-medium transition-all duration-150 ${active ? 'bg-[#eaf3f2] text-[#123b43] shadow-[inset_3px_0_0_#1b7772]' : 'text-slate-600 hover:bg-slate-50 hover:text-[#172b32]'}`}
+                >
+                  <Icon className={`h-[17px] w-[17px] shrink-0 transition-colors ${active ? 'text-[#1b7772]' : 'text-slate-400 group-hover:text-slate-600'}`} />
+                  <span className="min-w-0 flex-1 truncate">{item.name}</span>
+                  {item.badge && <span className="rounded-md bg-[#eaf3f2] px-1.5 py-0.5 text-[9px] font-bold text-[#1b7772]">{item.badge}</span>}
+                </Link>
+              );
+            })}
           </div>
         ))}
       </nav>
 
-
-      {/* Property & System Status Footer */}
-      <div className="p-3 border-t border-slate-800/80 bg-slate-950/60 text-xs text-slate-400 flex items-center justify-between">
-        <div>
-          <div className="flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
-            <span className="text-white text-xs font-semibold">Grand ADK Hotel</span>
+      <div className="border-t border-slate-100 bg-[#fbfcfc] p-4">
+        <div className="flex items-center gap-3 rounded-xl border border-slate-200/80 bg-white p-3 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#edf4f3] text-[#1b7772]">
+            <Building2 className="h-4 w-4" />
           </div>
-          <span className="text-[10px] text-slate-400">Property Code: ADK001</span>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-[11px] font-bold text-slate-800">Grand ADK Hotel</p>
+            <p className="mt-0.5 text-[10px] text-slate-400">Property Code: ADK001</p>
+          </div>
+          <span className="h-2 w-2 rounded-full bg-emerald-500 ring-4 ring-emerald-50" />
         </div>
-        <span className="text-[10px] font-mono bg-slate-800 text-slate-300 px-1.5 py-0.5 rounded">
-          v2.4
-        </span>
+        <p className="mt-3 text-center text-[9px] font-medium tracking-wide text-slate-400">ADK HOSPITALITY PLATFORM · v2.4</p>
       </div>
     </aside>
   );
