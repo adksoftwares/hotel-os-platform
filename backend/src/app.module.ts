@@ -24,6 +24,7 @@ import { FeedbackModule } from './feedback/feedback.module.js';
 import { CashierModule } from './cashier/cashier.module.js';
 import { SubscriptionModule } from './subscriptions/subscription.module.js';
 import { OrganizationsModule } from './organizations/organizations.module.js';
+import { NotificationsModule } from './notifications/notifications.module.js';
 
 import { ConfigModule } from '@nestjs/config';
 
@@ -38,7 +39,7 @@ import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
     ConfigModule.forRoot({ isGlobal: true }), 
     ScheduleModule.forRoot(), 
     ThrottlerModule.forRoot([{ ttl: 60000, limit: 300 }]),
-    AiModule, AuthModule, PrismaModule, RoomsModule, HousekeepingModule, ReservationsModule, GuestsModule, StaysModule, PosModule, KitchenModule, BillingModule, InventoryModule, SuperAdminModule, AnalyticsModule, RealtimeModule, DashboardModule, HealthModule, IntegrationsModule, FeedbackModule, CashierModule, SubscriptionModule, OrganizationsModule
+    AiModule, AuthModule, PrismaModule, RoomsModule, HousekeepingModule, ReservationsModule, GuestsModule, StaysModule, PosModule, KitchenModule, BillingModule, InventoryModule, SuperAdminModule, AnalyticsModule, RealtimeModule, DashboardModule, HealthModule, IntegrationsModule, FeedbackModule, CashierModule, SubscriptionModule, OrganizationsModule, NotificationsModule
   ],
   controllers: [AppController],
   providers: [
