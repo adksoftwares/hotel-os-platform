@@ -731,7 +731,15 @@ export default function ReservationsPage() {
                     className="col-span-2 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold flex items-center justify-center gap-2 shadow-sm transition-colors"
                   >
                     <CheckCircle2 className="w-4 h-4" />
-                    <span>Check-In Guest & Issue Keycard</span>
+                    <span>Check in guest & open folio</span>
+                  </button>
+                )}
+                {selectedRes.status === 'CONFIRMED' && (
+                  <button
+                    onClick={() => handleCancelReservation(selectedRes.id)}
+                    className="col-span-2 rounded-xl border border-rose-200 bg-rose-50 py-2.5 font-bold text-rose-700 transition-colors hover:bg-rose-100"
+                  >
+                    Cancel reservation
                   </button>
                 )}
 
