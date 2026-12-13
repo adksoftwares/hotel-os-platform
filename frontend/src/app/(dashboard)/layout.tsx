@@ -11,12 +11,12 @@ export default function DashboardLayout({
   return (
     <AuthGuard>
       <ToastProvider>
-        <div className="flex h-screen overflow-hidden bg-slate-50">
+        <div className="flex h-screen overflow-hidden bg-[#f4f7f7]">
           <Sidebar />
-          <div className="flex-1 flex flex-col min-w-0">
+          <div className="flex min-w-0 flex-1 flex-col">
             <Header />
-            <main className="flex-1 overflow-y-auto bg-[#f5f6f8] p-2 sm:p-4">
-              {children}
+            <main className="hotel-workspace min-w-0 flex-1 overflow-y-auto bg-[#f4f7f7] p-3 sm:p-5 lg:p-6">
+              <div className="mx-auto w-full max-w-[1680px]">{children}</div>
             </main>
           </div>
         </div>
