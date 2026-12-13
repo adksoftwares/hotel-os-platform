@@ -254,6 +254,25 @@ export class IntegrationService {
         await this.prisma.$transaction(async tx => {
           await tx.platformInvoice.update({ where: { id: invoice.id }, data: { status: 'PAID', paidAt: new Date(), providerRef: String(payload.paymentId || payload.id || invoice.providerRef || '') } });
           await tx.propertySubscription.update({ where: { id: invoice.subscriptionId }, data: { status: 'ACTIVE' } });
+          await tx.propertySubscription.updateMany({
+            where: {
+              propertyId: invoice.subscription.propertyId,
+              id: { not: invoice.subscriptionId },
+              status: { in: ['TRIAL','ACTIVE','PAST_DUE'] },
+            },
+            data: { status: 'CANCELLED', cancelledAt: new Date() },
+          });
+          await tx.auditLog.create({
+            data: {
+              propertyId: invoice.subscription.propertyId,
+              userId: 'SYSTEM',
+              action: 'PLATFORM_SUBSCRIPTION_INVOICE_PAID',
+              entity: 'PlatformInvoice',
+              entityId: invoice.id,
+              after: { provider, providerRef: String(payload.paymentId || payload.id || '') },
+              reason: 'Signed payment provider webhook',
+            },
+          });
           await tx.integrationEvent.update({ where: { id: event.id }, data: { status: 'PROCESSED', processedAt: new Date() } });
         }, { isolationLevel: 'Serializable' });
       }
