@@ -12,7 +12,12 @@ export class RolesGuard implements CanActivate {
     const user = request.user;
 
     // Group viewers are deliberately read-only even if a route's role metadata changes.
-    if (user?.organizationRole === 'GROUP_VIEWER' && !['GET', 'HEAD', 'OPTIONS'].includes(request.method)) {
+    const isSafeGroupContextSwitch =
+      request.method === 'POST' &&
+      ['/organizations/switch-property', '/organizations/select'].includes(request.path || request.url?.split('?')[0]);
+    if (user?.organizationRole === 'GROUP_VIEWER' &&
+      !['GET', 'HEAD', 'OPTIONS'].includes(request.method) &&
+      !isSafeGroupContextSwitch) {
       throw new ForbiddenException('Hotel-group viewer access is read-only');
     }
 
