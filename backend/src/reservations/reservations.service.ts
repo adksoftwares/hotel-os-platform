@@ -6,20 +6,47 @@ import { ReservationStatus } from '@prisma/client';
 export class ReservationsService {
   constructor(private prisma: PrismaService) {}
 
+  private propertyDate(value: Date | string, timezone: string): Date {
+    const raw = typeof value === 'string' ? value : value.toISOString();
+    const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(raw);
+    if (!match) {
+      const parsed = new Date(raw);
+      if (Number.isNaN(parsed.getTime())) throw new BadRequestException('Reservation date is invalid');
+      return parsed;
+    }
+    const year = Number(match[1]);
+    const month = Number(match[2]);
+    const day = Number(match[3]);
+    const utcMidnight = Date.UTC(year, month - 1, day);
+    let instant = utcMidnight;
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const parts = new Intl.DateTimeFormat('en-GB', {
+        timeZone: timezone || 'UTC', year: 'numeric', month: '2-digit', day: '2-digit',
+        hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+      }).formatToParts(new Date(instant));
+      const get = (type: string) => Number(parts.find(part => part.type === type)?.value);
+      const localAsUtc = Date.UTC(get('year'), get('month') - 1, get('day'), get('hour'), get('minute'), get('second'));
+      instant = utcMidnight - (localAsUtc - instant);
+    }
+    return new Date(instant);
+  }
+
   async createReservation(
     propertyId: string,
     guestId: string,
     roomTypeId: string,
-    expectedCheckIn: Date,
-    expectedCheckOut: Date,
+    expectedCheckInValue: Date | string,
+    expectedCheckOutValue: Date | string,
     roomId?: string,
     adults = 1,
     children = 0,
     userId = 'SYSTEM'
   ) {
+    const propertyContext = await this.prisma.property.findUnique({ where: { id: propertyId }, select: { timezone: true } });
+    if (!propertyContext) throw new NotFoundException('Property not found');
+    const expectedCheckIn = this.propertyDate(expectedCheckInValue, propertyContext.timezone);
+    const expectedCheckOut = this.propertyDate(expectedCheckOutValue, propertyContext.timezone);
     if (
-      !(expectedCheckIn instanceof Date) ||
-      !(expectedCheckOut instanceof Date) ||
       Number.isNaN(expectedCheckIn.getTime()) ||
       Number.isNaN(expectedCheckOut.getTime()) ||
       expectedCheckOut <= expectedCheckIn
@@ -160,7 +187,8 @@ export class ReservationsService {
       }
       where.expectedCheckIn = { ...(from ? { gte: from } : {}), ...(to ? { lt: to } : {}) };
     }
-    return this.prisma.reservation.findMany({
+    const propertyContext = await this.prisma.property.findUnique({ where: { id: propertyId }, select: { timezone: true } });
+    const rows = await this.prisma.reservation.findMany({
       where,
       include: {
         guest: { select: { id: true, firstName: true, lastName: true, email: true, phone: true } },
@@ -171,6 +199,7 @@ export class ReservationsService {
       orderBy: [{ expectedCheckIn: 'asc' }, { createdAt: 'desc' }],
       take: 500,
     });
+    return rows.map(row => ({ ...row, propertyTimezone: propertyContext?.timezone || 'UTC' }));
   }
 
   async updateReservation(propertyId: string, reservationId: string, body: any, userId: string) {
@@ -180,8 +209,10 @@ export class ReservationsService {
       if (!['PENDING','CONFIRMED'].includes(current.status)) {
         throw new ConflictException('Only pending or confirmed reservations can be amended');
       }
-      const checkIn = body.expectedCheckIn !== undefined ? new Date(body.expectedCheckIn) : current.expectedCheckIn;
-      const checkOut = body.expectedCheckOut !== undefined ? new Date(body.expectedCheckOut) : current.expectedCheckOut;
+      const propertyContext = await tx.property.findUnique({ where: { id: propertyId }, select: { timezone: true } });
+      if (!propertyContext) throw new NotFoundException('Property not found');
+      const checkIn = body.expectedCheckIn !== undefined ? this.propertyDate(body.expectedCheckIn, propertyContext.timezone) : current.expectedCheckIn;
+      const checkOut = body.expectedCheckOut !== undefined ? this.propertyDate(body.expectedCheckOut, propertyContext.timezone) : current.expectedCheckOut;
       if (Number.isNaN(checkIn.getTime()) || Number.isNaN(checkOut.getTime()) || checkOut <= checkIn) {
         throw new BadRequestException('Check-out must be after a valid check-in date');
       }
