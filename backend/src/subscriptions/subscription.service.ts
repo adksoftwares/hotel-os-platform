@@ -38,7 +38,21 @@ export class SubscriptionService {
     const end = new Date(start); end.setMonth(end.getMonth() + (cycle === 'ANNUAL' ? 12 : 1));
     const price = cycle === 'ANNUAL' ? plan.annualPrice : plan.monthlyPrice;
     const subscription = await this.prisma.$transaction(async tx => {
-      await tx.propertySubscription.updateMany({ where: { propertyId, status: { in: ['TRIAL','ACTIVE','PAST_DUE'] } }, data: { status: 'CANCELLED', cancelledAt: start } });
+      // Keep the current paid/trial entitlement active until the replacement invoice is actually settled.
+      const supersededPending = await tx.propertySubscription.findMany({
+        where: { propertyId, status: 'PENDING_PAYMENT' },
+        select: { id: true },
+      });
+      if (supersededPending.length) {
+        await tx.platformInvoice.updateMany({
+          where: { subscriptionId: { in: supersededPending.map(item => item.id) }, status: { in: ['OPEN','DRAFT'] } },
+          data: { status: 'VOID' },
+        });
+        await tx.propertySubscription.updateMany({
+          where: { id: { in: supersededPending.map(item => item.id) }, status: 'PENDING_PAYMENT' },
+          data: { status: 'CANCELLED', cancelledAt: start },
+        });
+      }
       const created = await tx.propertySubscription.create({ data: { propertyId, planId: plan.id, status: 'PENDING_PAYMENT', billingCycle: cycle, currentPeriodStart: start, currentPeriodEnd: end } });
       await tx.platformInvoice.create({ data: { subscriptionId: created.id, invoiceNumber: `PLAT-${randomUUID().slice(0,8).toUpperCase()}`, currency: plan.currency, subtotal: price, total: price, tax: 0, status: 'OPEN', dueAt: start } });
       return created;
@@ -92,14 +106,51 @@ export class SubscriptionService {
     return { processed: due.length, ranAt: now };
   }
 
-  async markInvoicePaid(invoiceId: string, providerRef: string) {
-    const invoice = await this.prisma.platformInvoice.findUnique({ where: { id: invoiceId } });
+  async markInvoicePaid(invoiceId: string, providerRef: string, userId: string) {
+    const invoice = await this.prisma.platformInvoice.findUnique({
+      where: { id: invoiceId },
+      include: { subscription: true },
+    });
     if (!invoice) throw new NotFoundException('Platform invoice not found');
     if (invoice.status === 'PAID') return invoice;
+    if (!['OPEN','PENDING'].includes(invoice.status)) throw new BadRequestException('Only an open platform invoice can be settled');
+    const reference = String(providerRef || '').trim();
+    if (reference.length < 3 || reference.length > 160) throw new BadRequestException('A verified payment reference is required');
     return this.prisma.$transaction(async tx => {
-      const paid = await tx.platformInvoice.update({ where: { id: invoiceId }, data: { status: 'PAID', paidAt: new Date(), providerRef } });
-      await tx.propertySubscription.update({ where: { id: invoice.subscriptionId }, data: { status: 'ACTIVE' } });
-      return paid;
-    });
+      const settled = await tx.platformInvoice.updateMany({
+        where: { id: invoiceId, status: { in: ['OPEN','PENDING'] } },
+        data: { status: 'PAID', paidAt: new Date(), providerRef: reference },
+      });
+      if (settled.count !== 1) {
+        const current = await tx.platformInvoice.findUnique({ where: { id: invoiceId } });
+        if (current?.status === 'PAID') return current;
+        throw new BadRequestException('Invoice status changed; refresh and review it again');
+      }
+      await tx.propertySubscription.updateMany({
+        where: { id: invoice.subscriptionId },
+        data: { status: 'ACTIVE' },
+      });
+      await tx.propertySubscription.updateMany({
+        where: {
+          propertyId: invoice.subscription.propertyId,
+          id: { not: invoice.subscriptionId },
+          status: { in: ['TRIAL','ACTIVE','PAST_DUE'] },
+        },
+        data: { status: 'CANCELLED', cancelledAt: new Date() },
+      });
+      await tx.auditLog.create({
+        data: {
+          propertyId: invoice.subscription.propertyId,
+          userId,
+          action: 'PLATFORM_SUBSCRIPTION_INVOICE_SETTLED',
+          entity: 'PlatformInvoice',
+          entityId: invoice.id,
+          before: { status: invoice.status },
+          after: { status: 'PAID', providerRef: reference, total: invoice.total.toString(), currency: invoice.currency },
+          reason: 'Manual settlement confirmed by platform administrator',
+        },
+      });
+      return tx.platformInvoice.findUnique({ where: { id: invoiceId } });
+    }, { isolationLevel: 'Serializable' });
   }
 }
