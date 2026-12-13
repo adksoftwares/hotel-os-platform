@@ -276,66 +276,13 @@ export default function MaintenanceKanban() {
         onClose={() => setIsAddModalOpen(false)}
         title="Report Engineering Work Order"
       >
-        <form onSubmit={handleCreateIssue} className="space-y-4 text-xs">
-          <div>
-            <label className="block font-semibold text-slate-700 mb-1">
-              Room or Location *
-            </label>
-            <input
-              type="text"
-              placeholder="e.g. 204, Kitchen Cooler, Lobby Elevator"
-              value={newRoom}
-              onChange={(e) => setNewRoom(e.target.value)}
-              className="hotel-input"
-              required
-            />
-          </div>
-
-          <div>
-            <label className="block font-semibold text-slate-700 mb-1">
-              Issue Description *
-            </label>
-            <textarea
-              rows={3}
-              placeholder="Detailed description of defect, symptom, or equipment failure..."
-              value={newIssue}
-              onChange={(e) => setNewIssue(e.target.value)}
-              className="hotel-input min-h-[72px]"
-              required
-            />
-          </div>
-
-          <div>
-            <label className="block font-semibold text-slate-700 mb-1">
-              Priority Urgency
-            </label>
-            <select
-              value={newPriority}
-              onChange={(e) => setNewPriority(e.target.value as Priority)}
-              className="hotel-input"
-            >
-              <option value="LOW">Low (Cosmetic, non-disruptive)</option>
-              <option value="MEDIUM">Medium (Serviceable during shift)</option>
-              <option value="HIGH">High (Impacts guest stay)</option>
-              <option value="CRITICAL">Critical (Immediate safety / Out of Order)</option>
-            </select>
-          </div>
-
-          <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
-            <button
-              type="button"
-              onClick={() => setIsAddModalOpen(false)}
-              className="hotel-button hotel-button-secondary"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              className="hotel-button hotel-button-emerald"
-            >
-              Submit Work Order
-            </button>
-          </div>
+        <form onSubmit={handleCreateIssue} className="space-y-5">
+          <div className="space-y-1"><p className="text-xs font-semibold text-slate-700">Where is the problem? *</p><input type="text" placeholder="Room 204, kitchen, lobby…" value={newRoom} onChange={(e) => setNewRoom(e.target.value)} className="hotel-input" required /><p className="text-[11px] text-slate-500">Enter a room number or the name of the affected area.</p></div>
+          <div className="space-y-1"><p className="text-xs font-semibold text-slate-700">What needs fixing? *</p><textarea rows={3} maxLength={1500} placeholder="Briefly describe the problem…" value={newIssue} onChange={(e) => setNewIssue(e.target.value)} className="hotel-input min-h-[96px] resize-y" required /></div>
+          <fieldset className="space-y-2"><legend className="text-xs font-semibold text-slate-700">How urgent is it?</legend><div className="grid grid-cols-2 gap-2">
+            {([{value:"LOW",title:"Low",hint:"Minor issue"},{value:"MEDIUM",title:"Medium",hint:"Can wait briefly"},{value:"HIGH",title:"High",hint:"Affects guest service"},{value:"CRITICAL",title:"Critical",hint:"Safety or room unavailable"}] as const).map(option => <label key={option.value} className={`flex cursor-pointer items-start gap-2 rounded-xl border p-3 transition-colors ${newPriority===option.value?"border-slate-800 bg-slate-50 ring-1 ring-slate-800":"border-slate-200 hover:border-slate-300"}`}><input type="radio" name="maintenance-priority" value={option.value} checked={newPriority===option.value} onChange={()=>setNewPriority(option.value)} className="mt-0.5 h-4 w-4 accent-slate-800"/><span><span className="block text-xs font-semibold text-slate-800">{option.title}</span><span className="mt-0.5 block text-[10px] leading-4 text-slate-500">{option.hint}</span></span></label>)}
+          </div></fieldset>
+          <div className="flex flex-col-reverse gap-2 border-t border-slate-100 pt-4 sm:flex-row sm:justify-end"><button type="button" onClick={() => setIsAddModalOpen(false)} className="hotel-button hotel-button-secondary">Cancel</button><button type="submit" disabled={!newRoom.trim()||!newIssue.trim()} className="hotel-button hotel-button-primary disabled:cursor-not-allowed disabled:opacity-50">Create work order</button></div>
         </form>
       </Modal>
     </div>
