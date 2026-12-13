@@ -96,8 +96,10 @@ export default function ReservationsPage() {
     try {
       const rows = await apiRequest(`/properties/${propertyId}/reservations`);
       setReservations((Array.isArray(rows) ? rows : []).map((row: any) => {
-        const checkIn = new Date(row.expectedCheckIn).toISOString().slice(0, 10);
-        const checkOut = new Date(row.expectedCheckOut).toISOString().slice(0, 10);
+        const propertyTimezone = row.propertyTimezone || 'UTC';
+        const dateFormatter = new Intl.DateTimeFormat('en-CA', { timeZone: propertyTimezone, year: 'numeric', month: '2-digit', day: '2-digit' });
+        const checkIn = dateFormatter.format(new Date(row.expectedCheckIn));
+        const checkOut = dateFormatter.format(new Date(row.expectedCheckOut));
         const nights = Math.max(1, Math.ceil((new Date(checkOut).getTime() - new Date(checkIn).getTime()) / 86400000));
         const stay = row.stays?.[0];
         const folio = stay?.folio;
@@ -232,8 +234,8 @@ export default function ReservationsPage() {
           guestId: guest.id,
           roomTypeId: allocatedRoom.roomTypeId,
           roomId: allocatedRoom.id,
-          expectedCheckIn: new Date(`${formData.checkIn}T00:00:00.000Z`).toISOString(),
-          expectedCheckOut: new Date(`${formData.checkOut}T00:00:00.000Z`).toISOString(),
+          expectedCheckIn: formData.checkIn,
+          expectedCheckOut: formData.checkOut,
           adults: 1,
           children: 0,
           notes: formData.vip ? '[VIP] Guest preference flagged by front desk.' : undefined,
