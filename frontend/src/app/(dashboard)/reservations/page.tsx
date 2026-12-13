@@ -197,141 +197,127 @@ export default function ReservationsPage() {
     setShowNewModal(true);
   };
 
-  const handleCreateReservation = (e: React.FormEvent) => {
+  const handleCreateReservation = async (e: React.FormEvent) => {
     e.preventDefault();
     if (rooms.length === 0) {
-      toast('Cannot create reservation: No rooms exist in fleet. Please add a room first.', 'error');
+      toast('No rooms are configured for this hotel. Add rooms before creating a reservation.', 'error');
       return;
     }
     if (!formData.guestName.trim()) {
-      toast('Guest name is required', 'error');
+      toast('Guest name is required.', 'error');
       return;
     }
-    const allocatedRoom = rooms.find(r => r.number === formData.roomNumber) || rooms[0];
-
-    // Double Booking Prevention Check
-    const hasConflict = reservations.some(
-      r => r.roomNumber === allocatedRoom.number &&
-           r.status !== 'CANCELLED' &&
-           r.status !== 'CHECKED_OUT' &&
-           !(formData.checkOut <= r.checkIn || formData.checkIn >= r.checkOut)
-    );
-
-    if (hasConflict) {
-      toast(`Room ${allocatedRoom.number} is already booked for these dates! Please choose another room or date.`, 'error');
+    if (formData.checkOut <= formData.checkIn) {
+      toast('Check-out must be after check-in.', 'error');
       return;
     }
-
-    const checkInDate = new Date(formData.checkIn);
-    const checkOutDate = new Date(formData.checkOut);
-    const nights = Math.max(1, Math.round((checkOutDate.getTime() - checkInDate.getTime()) / (1000 * 3600 * 24)));
-    const totalAmount = nights * formData.ratePerNight;
-
-    const newRes: Reservation = {
-      id: `RES-${Math.floor(1000 + Math.random() * 9000)}`,
-      guestName: formData.guestName,
-      email: formData.email || 'guest@hotel.com',
-      phone: formData.phone || '+1 555 0192',
-      roomNumber: allocatedRoom.number,
-      roomType: allocatedRoom.type,
-      checkIn: formData.checkIn,
-      checkOut: formData.checkOut,
-      nights,
-      status: 'CONFIRMED',
-      totalAmount,
-      paidAmount: Number(formData.advancePaid) || 0,
-      vip: formData.vip,
-    };
-
-    saveReservations([newRes, ...reservations]);
-    setShowNewModal(false);
-    toast(`Reservation ${newRes.id} confirmed for ${newRes.guestName}!`, 'success');
+    if (Number(formData.advancePaid) > 0) {
+      toast('Advance deposits are not enabled in this booking screen yet. Set the advance to 0; collect and record payment through the guest folio after check-in.', 'error');
+      return;
+    }
+    const propertyId = getPropertyId();
+    const allocatedRoom = rooms.find(room => room.number === formData.roomNumber);
+    if (!propertyId || !allocatedRoom) {
+      toast('Select a valid room in the active hotel.', 'error');
+      return;
+    }
+    try {
+      const guest = await apiRequest(`/properties/${propertyId}/guests`, {
+        method: 'POST',
+        body: JSON.stringify({ fullName: formData.guestName, email: formData.email || undefined, phone: formData.phone || undefined }),
+      });
+      const created = await apiRequest(`/properties/${propertyId}/reservations`, {
+        method: 'POST',
+        body: JSON.stringify({
+          guestId: guest.id,
+          roomTypeId: allocatedRoom.roomTypeId,
+          roomId: allocatedRoom.id,
+          expectedCheckIn: new Date(`${formData.checkIn}T00:00:00.000Z`).toISOString(),
+          expectedCheckOut: new Date(`${formData.checkOut}T00:00:00.000Z`).toISOString(),
+          adults: 1,
+          children: 0,
+          notes: formData.vip ? '[VIP] Guest preference flagged by front desk.' : undefined,
+        }),
+      });
+      await refreshData();
+      setShowNewModal(false);
+      toast(`Reservation ${created.id.slice(0, 8).toUpperCase()} confirmed for ${formData.guestName}.`, 'success');
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Unable to create reservation.', 'error');
+    }
   };
 
-  const handleCheckIn = (resId: string) => {
-    const updated = reservations.map(r => r.id === resId ? { ...r, status: 'CHECKED_IN' as const } : r);
-    saveReservations(updated);
-
-    const target = reservations.find(r => r.id === resId);
-    if (target) {
-      try {
-        const roomBoard = JSON.parse(localStorage.getItem('hotel_room_board_state') || '[]');
-        if (Array.isArray(roomBoard)) {
-          const updatedFleet = roomBoard.map((r: any) => {
-            if (String(r.roomNumber || r.id) === String(target.roomNumber)) {
-              return {
-                ...r,
-                occupancy: 'Occupied',
-                currentGuest: target.guestName,
-                reservation: target.id,
-              };
-            }
-            return r;
-          });
-          localStorage.setItem('hotel_room_board_state', JSON.stringify(updatedFleet));
-          window.dispatchEvent(new Event('hotel_rooms_changed'));
-        }
-      } catch (_) {}
+  const handleCheckIn = async (resId: string) => {
+    const target = reservations.find(reservation => reservation.id === resId);
+    const propertyId = getPropertyId();
+    if (!target || !target.roomId || !propertyId) {
+      toast('This reservation has no assigned room. Amend the booking before check-in.', 'error');
+      return;
     }
-
-    if (selectedRes && selectedRes.id === resId) {
-      setSelectedRes({ ...selectedRes, status: 'CHECKED_IN' });
+    try {
+      await apiRequest(`/properties/${propertyId}/stays/reservations/${resId}/check-in`, {
+        method: 'POST',
+        body: JSON.stringify({ roomId: target.roomId }),
+      });
+      await refreshData();
+      setSelectedRes(null);
+      toast('Guest checked in. Room charges have been posted to the guest folio.', 'success');
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Unable to check in this guest.', 'error');
     }
-    toast('Guest successfully checked in! Keycard encoding trigger sent.', 'success');
   };
 
-  const handleCheckOut = (resId: string) => {
-    const updated = reservations.map(r => r.id === resId ? { ...r, status: 'CHECKED_OUT' as const } : r);
-    saveReservations(updated);
-
-    const target = reservations.find(r => r.id === resId);
-    if (target) {
-      try {
-        const roomBoard = JSON.parse(localStorage.getItem('hotel_room_board_state') || '[]');
-        if (Array.isArray(roomBoard)) {
-          const updatedFleet = roomBoard.map((r: any) => {
-            if (String(r.roomNumber || r.id) === String(target.roomNumber)) {
-              return {
-                ...r,
-                occupancy: 'Vacant',
-                housekeeping: 'Dirty',
-                currentGuest: undefined,
-                reservation: 'None',
-              };
-            }
-            return r;
-          });
-          localStorage.setItem('hotel_room_board_state', JSON.stringify(updatedFleet));
-          window.dispatchEvent(new Event('hotel_rooms_changed'));
-        }
-      } catch (_) {}
+  const handleCheckOut = async (resId: string) => {
+    const target = reservations.find(reservation => reservation.id === resId);
+    const propertyId = getPropertyId();
+    if (!target?.stayId || !propertyId) {
+      toast('No active stay was found for this reservation.', 'error');
+      return;
     }
-
-    if (selectedRes && selectedRes.id === resId) {
-      setSelectedRes({ ...selectedRes, status: 'CHECKED_OUT' });
+    try {
+      await apiRequest(`/properties/${propertyId}/stays/${target.stayId}/check-out`, { method: 'POST' });
+      await refreshData();
+      setSelectedRes(null);
+      toast('Guest checked out. The room has been marked dirty for housekeeping.', 'success');
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Unable to check out this guest.', 'error');
     }
-    toast('Guest checked out. Room marked Dirty for housekeeping inspection.', 'info');
   };
 
-  const handleExtendStay = (resId: string) => {
-    const updated = reservations.map(r => {
-      if (r.id === resId) {
-        const d = new Date(r.checkOut);
-        d.setDate(d.getDate() + 1);
-        const newCheckOut = d.toISOString().split('T')[0];
-        const newNights = r.nights + 1;
-        const rate = r.totalAmount / r.nights;
-        return {
-          ...r,
-          checkOut: newCheckOut,
-          nights: newNights,
-          totalAmount: r.totalAmount + rate,
-        };
-      }
-      return r;
-    });
-    saveReservations(updated);
-    toast('Stay extended by +1 night. Folio charges updated.', 'success');
+  const handleExtendStay = async (resId: string) => {
+    const target = reservations.find(reservation => reservation.id === resId);
+    const propertyId = getPropertyId();
+    if (!target?.stayId || !propertyId) {
+      toast('An active stay is required to extend the booking.', 'error');
+      return;
+    }
+    try {
+      const result = await apiRequest(`/properties/${propertyId}/stays/${target.stayId}/extend`, {
+        method: 'POST',
+        body: JSON.stringify({ days: 1 }),
+      });
+      await refreshData();
+      setSelectedRes(null);
+      toast(`Stay extended by one night. Additional room charge: ${result.additionalCharge} ${result.reservation?.currency || ''}.`, 'success');
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Unable to extend this stay.', 'error');
+    }
+  };
+
+  const handleCancelReservation = async (resId: string) => {
+    const propertyId = getPropertyId();
+    if (!propertyId || !window.confirm('Cancel this confirmed reservation? This action will be recorded in the hotel audit log.')) return;
+    try {
+      await apiRequest(`/properties/${propertyId}/reservations/${resId}/cancel`, {
+        method: 'POST',
+        body: JSON.stringify({ reason: 'Cancelled by hotel staff' }),
+      });
+      await refreshData();
+      setSelectedRes(null);
+      toast('Reservation cancelled and room inventory released.', 'success');
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Unable to cancel this reservation.', 'error');
+    }
   };
 
   const filteredReservations = reservations.filter(r => {
