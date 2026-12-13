@@ -131,7 +131,8 @@ body {
 
 @media (max-width: 640px) {
   .hotel-sidebar {
-    display: none;
+    display: flex;
+    width: 68px;
   }
   .hotel-workspace {
     padding: 12px;
@@ -141,5 +142,23 @@ body {
   }
   .hotel-panel {
     padding: 16px;
+  }
+}
+
+
+/* Refined global top bar */
+.hotel-sidebar + div > header {
+  border-color: #e5edeb;
+  background: rgb(255 255 255 / 0.94);
+  box-shadow: 0 1px 0 rgb(23 43 50 / 0.025);
+}
+
+.hotel-sidebar + div > header button:hover {
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+@media (max-width: 640px) {
+  .hotel-sidebar nav a {
+    min-height: 44px;
   }
 }
