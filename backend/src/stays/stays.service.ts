@@ -148,6 +148,10 @@ export class StaysService {
         where: { id: stay.roomId, propertyId, occupancyStatus: 'OCCUPIED' },
         data: { occupancyStatus: 'VACANT', housekeepingStatus: 'DIRTY' }
       });
+      await tx.reservation.updateMany({
+        where: { id: stay.reservationId, propertyId, status: 'CHECKED_IN' },
+        data: { status: 'CHECKED_OUT' },
+      });
 
       await tx.housekeepingTask.create({
         data: {
@@ -231,7 +235,7 @@ export class StaysService {
           reason: 'Guest stay extension',
         },
       });
-      return { reservation, stayId: stay.id, addedNights: days, additionalCharge: charge.toString(), newBalance: (stay.folio.balance.add(charge)).toString() };
+      return { reservation, stayId: stay.id, addedNights: days, additionalCharge: charge.toString(), currency: stay.folio.currency, newBalance: (stay.folio.balance.add(charge)).toString() };
     }, { isolationLevel: 'Serializable' });
   }
 
