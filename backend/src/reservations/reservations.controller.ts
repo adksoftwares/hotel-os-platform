@@ -1,4 +1,4 @@
-import { Body, Controller, ForbiddenException, Param, Post, Req } from '@nestjs/common';
+import { Body, Controller, ForbiddenException, Get, Param, Patch, Post, Query, Req } from '@nestjs/common';
 import { Roles } from '../auth/decorators/roles.decorator.js';
 import { ReservationsService } from './reservations.service.js';
 
@@ -40,4 +40,48 @@ export class ReservationsController {
       req.user.id
     );
   }
+
+  @Roles('SUPER_ADMIN', 'ADMIN', 'MANAGER', 'FRONT_OFFICE', 'RECEPTIONIST', 'RESERVATIONS', 'AUDITOR')
+  @Get()
+  listReservations(
+    @Req() req: any,
+    @Param('propertyId') propertyId: string,
+    @Query('status') status?: string,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+  ) {
+    if (req.user?.role !== 'SUPER_ADMIN' && req.user?.propertyId !== propertyId) {
+      throw new ForbiddenException('You do not have access to this property');
+    }
+    return this.reservationsService.listReservations(propertyId, { status, from, to });
+  }
+
+  @Roles('SUPER_ADMIN', 'ADMIN', 'MANAGER', 'FRONT_OFFICE', 'RECEPTIONIST', 'RESERVATIONS')
+  @Patch(':reservationId')
+  updateReservation(
+    @Req() req: any,
+    @Param('propertyId') propertyId: string,
+    @Param('reservationId') reservationId: string,
+    @Body() body: any,
+  ) {
+    if (req.user?.role !== 'SUPER_ADMIN' && req.user?.propertyId !== propertyId) {
+      throw new ForbiddenException('You do not have access to this property');
+    }
+    return this.reservationsService.updateReservation(propertyId, reservationId, body, req.user.id);
+  }
+
+  @Roles('SUPER_ADMIN', 'ADMIN', 'MANAGER', 'FRONT_OFFICE', 'RECEPTIONIST', 'RESERVATIONS')
+  @Post(':reservationId/cancel')
+  cancelReservation(
+    @Req() req: any,
+    @Param('propertyId') propertyId: string,
+    @Param('reservationId') reservationId: string,
+    @Body() body: { reason?: string },
+  ) {
+    if (req.user?.role !== 'SUPER_ADMIN' && req.user?.propertyId !== propertyId) {
+      throw new ForbiddenException('You do not have access to this property');
+    }
+    return this.reservationsService.cancelReservation(propertyId, reservationId, body.reason || '', req.user.id);
+  }
+
 }
