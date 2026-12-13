@@ -23,7 +23,7 @@ Hotel OS Platform
 
 ## Data isolation and migration compatibility
 
-The current operational schema is property-scoped. The global hotel-group foundation adds Organization, OrganizationMembership, and nullable Property.organizationId.
+The current operational schema is property-scoped. The global hotel-group foundation adds Organization, OrganizationMembership, and nullable Property.organizationId. Tenant-safe group onboarding, invitations, membership lifecycle, ownership transfer, and property-context switching are implemented through the organization APIs.
 
 - organizationId is nullable to keep existing standalone properties and installations valid.
 - Existing property data is not automatically moved into a newly created organization.
@@ -68,4 +68,4 @@ The existing subscription records are property-level. This supports independent 
 
 ## Current implementation status
 
-This branch adds the organization/group data model and migration foundation only. It does not yet expose group onboarding or cross-property management APIs, and it does not assign existing properties to organizations. Those are explicit follow-up implementation steps; this document must not be interpreted as a claim that worldwide production readiness is complete.
+The group APIs are implemented, but existing properties are not automatically assigned to organizations. Each additional property must approve its group invitation, and group membership does not grant cross-property data access without an explicit signed property context. Group-level consolidated subscriptions, pooled quotas and consolidated invoicing remain unimplemented. This is not a claim of worldwide production readiness.
