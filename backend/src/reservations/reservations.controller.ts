@@ -19,6 +19,7 @@ export class ReservationsController {
       expectedCheckOut: string;
       adults?: number;
       children?: number;
+      notes?: string;
     }
   ) {
     if (req.user?.role !== 'SUPER_ADMIN' && req.user?.propertyId !== propertyId) {
@@ -37,7 +38,8 @@ export class ReservationsController {
       body.roomId,
       body.adults ?? 1,
       body.children ?? 0,
-      req.user.id
+      req.user.id,
+      body.notes
     );
   }
 
