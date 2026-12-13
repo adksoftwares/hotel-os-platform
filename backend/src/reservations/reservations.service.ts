@@ -40,7 +40,8 @@ export class ReservationsService {
     roomId?: string,
     adults = 1,
     children = 0,
-    userId = 'SYSTEM'
+    userId = 'SYSTEM',
+    notes?: string,
   ) {
     const propertyContext = await this.prisma.property.findUnique({ where: { id: propertyId }, select: { timezone: true } });
     if (!propertyContext) throw new NotFoundException('Property not found');
@@ -147,6 +148,7 @@ export class ReservationsService {
           expectedCheckOut,
           adults,
           children,
+          notes: notes ? String(notes).slice(0, 2000) : null,
           status: ReservationStatus.CONFIRMED
         }
       });
