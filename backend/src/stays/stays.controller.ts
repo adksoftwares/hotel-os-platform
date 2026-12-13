@@ -23,7 +23,7 @@ export class StaysController {
     return this.staysService.checkIn(propertyId, reservationId, roomId, req.user.id);
   }
 
-  @Roles('SUPER_ADMIN', 'ADMIN', 'FRONT_OFFICE', 'RECEPTIONIST')
+  @Roles('SUPER_ADMIN', 'ADMIN', 'MANAGER', 'FRONT_OFFICE', 'RECEPTIONIST')
   @Post(':stayId/check-out')
   checkOut(
     @Req() req: any,
