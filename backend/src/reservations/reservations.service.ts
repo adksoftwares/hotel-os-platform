@@ -166,6 +166,7 @@ export class ReservationsService {
         guest: { select: { id: true, firstName: true, lastName: true, email: true, phone: true } },
         roomType: { select: { id: true, name: true, basePrice: true, capacity: true } },
         room: { select: { id: true, roomNumber: true } },
+        stays: { where: { status: 'ACTIVE' }, include: { folio: { select: { grandTotal: true, paidTotal: true, balance: true } } } },
       },
       orderBy: [{ expectedCheckIn: 'asc' }, { createdAt: 'desc' }],
       take: 500,
