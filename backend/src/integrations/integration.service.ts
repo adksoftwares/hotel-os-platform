@@ -248,7 +248,7 @@ export class IntegrationService {
     const eventType = String(payload.type || '').toUpperCase();
     const platformInvoiceId = String(payload.metadata?.platformInvoiceId || '');
     if (platformInvoiceId && ['PAYMENT.CAPTURED','PAYMENT_SUCCEEDED','SUCCEEDED','CAPTURED'].includes(eventType)) {
-      const invoice = await this.prisma.platformInvoice.findUnique({ where: { id: platformInvoiceId } });
+      const invoice = await this.prisma.platformInvoice.findUnique({ where: { id: platformInvoiceId }, include: { subscription: true } });
       const reportedInvoiceAmount = Number(payload.amount);
       if (invoice && invoice.status !== 'PAID' && Number.isFinite(reportedInvoiceAmount) && reportedInvoiceAmount === Number(invoice.total) && String(payload.currency || '').toUpperCase() === invoice.currency.toUpperCase()) {
         await this.prisma.$transaction(async tx => {
