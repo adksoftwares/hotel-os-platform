@@ -8,7 +8,7 @@ export class NotificationsService {
   async list(user: any) {
     if (!user?.propertyId) return [];
     const rows = await this.prisma.notification.findMany({
-      where: { propertyId: user.propertyId, OR: [{ recipientId: user.id }, { recipientId: null }] },
+      where: { propertyId: user.propertyId, AND: [ { OR: [{ recipientId: user.id }, { recipientId: null }] }, { OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] } ] },
       orderBy: [{ isRead: 'asc' }, { createdAt: 'desc' }],
       take: 50,
     });
