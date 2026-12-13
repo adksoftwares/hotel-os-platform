@@ -12,7 +12,6 @@ import Link from 'next/link';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { Panel } from '@/components/ui/Panel';
-import { loadHotelRoomsFleet } from '@/lib/hotelRoomsFleet';
 
 const fetcher = async (url: string) => {
   const token = typeof window !== 'undefined' ? localStorage.getItem('access_token') : null;
@@ -64,216 +63,48 @@ interface LiveOperationalMetrics {
   };
 }
 
-const fallbackData: LiveOperationalMetrics = {
-  hotel: {
-    totalRooms: 12,
-    occupancyRate: 0,
-    occupiedRooms: 0,
-    vacantRooms: 12,
-    reservedRooms: 0,
-    todayArrivals: 0,
-    todayDepartures: 0,
-    inHouseGuests: 0,
-  },
-  housekeeping: {
-    dirtyRooms: 0,
-    cleaningRooms: 0,
-    readyRooms: 12,
-    maintenanceRooms: 0,
-    inspectionRooms: 0,
-  },
-  restaurant: {
-    activeOrders: 0,
-    activeKots: 0,
-    preparingKots: 0,
-    readyKots: 0,
-    occupiedTables: 0,
-    delayedKots: 0,
-  },
-  financial: {
-    todayRevenue: 0.00,
-    todayPayments: 0.00,
-    outstanding: 0.00,
-  },
-};
-
-const computeLiveOperationalState = (): LiveOperationalMetrics => {
-  if (typeof window === 'undefined') return fallbackData;
-
-  // 1. Live Rooms & Housekeeping
-  const rooms = loadHotelRoomsFleet();
-  const totalRooms = rooms.length;
-  const occupiedRooms = rooms.filter(r => r.occupancy === 'Occupied').length;
-  const vacantRooms = rooms.filter(r => r.occupancy === 'Vacant').length;
-  const reservedRooms = rooms.filter(r => r.occupancy === 'Reserved').length;
-  const occupancyRate = totalRooms > 0 ? Math.round((occupiedRooms / totalRooms) * 100) : 0;
-
-  const dirtyRooms = rooms.filter(r => r.housekeeping === 'Dirty').length;
-  const cleaningRooms = rooms.filter(r => r.housekeeping === 'Cleaning').length;
-  const readyRooms = rooms.filter(r => r.housekeeping === 'Clean' || r.housekeeping === 'Inspected').length;
-  const inspectionRooms = rooms.filter(r => r.housekeeping === 'Inspected').length;
-
-  // 2. Live Maintenance
-  let maintenanceCount = rooms.filter(r => r.operational === 'Out of Order').length;
-  try {
-    const rawIssues = localStorage.getItem('hotel_maintenance_issues');
-    if (rawIssues) {
-      const parsed = JSON.parse(rawIssues);
-      if (Array.isArray(parsed)) {
-        const openIssues = parsed.filter((i: any) => i.status === 'OPEN' || i.status === 'IN_PROGRESS').length;
-        maintenanceCount = Math.max(maintenanceCount, openIssues);
-      }
-    }
-  } catch (_) {}
-
-  const inHouseGuests = rooms.filter(r => r.occupancy === 'Occupied' && r.currentGuest && r.currentGuest !== 'None' && r.currentGuest !== 'Vacant').length;
-
-  // 3. Live Cashier & Billing Folios
-  let todayRevenue = 0;
-  let todayPayments = 0;
-  let outstanding = 0;
-  try {
-    const rawFolios = localStorage.getItem('hotel_billing_folios');
-    if (rawFolios) {
-      const folios = JSON.parse(rawFolios);
-      if (Array.isArray(folios) && folios.length > 0) {
-        todayRevenue = folios.reduce((sum: number, f: any) => sum + (Number(f.grandTotal) || 0), 0);
-        todayPayments = folios.reduce((sum: number, f: any) => sum + (Number(f.paidAmount) || 0), 0);
-        outstanding = folios.reduce((sum: number, f: any) => sum + (Number(f.balance) || 0), 0);
-      }
-    }
-  } catch (_) {}
-
-  // 4. Live Restaurant KOTs & Tables
-  let kots: any[] = [];
-  try {
-    const rawKots = localStorage.getItem('kds_kots');
-    if (rawKots) {
-      const parsed = JSON.parse(rawKots);
-      if (Array.isArray(parsed)) kots = parsed;
-    }
-  } catch (_) {}
-
-  const activeKotsList = kots.filter((k: any) => k.status !== 'DONE' && k.status !== 'SERVED');
-  const activeKots = activeKotsList.length;
-  const preparingKots = activeKotsList.filter((k: any) => k.status === 'PREPARING').length;
-  const readyKots = activeKotsList.filter((k: any) => k.status === 'READY').length;
-  const delayedKots = activeKotsList.filter((k: any) => k.urgent).length;
-
-  const tableSet = new Set<string>();
-  activeKotsList.forEach((k: any) => {
-    if (k.table) tableSet.add(k.table);
-  });
-  const occupiedTables = tableSet.size;
-  const activeOrders = activeKotsList.length;
-
-  // 5. Live Arrivals & Departures
-  let todayArrivals = 0;
-  let todayDepartures = 0;
-  try {
-    const rawArrivals = localStorage.getItem('hotel_frontdesk_arrivals');
-    if (rawArrivals) {
-      const arr = JSON.parse(rawArrivals);
-      if (Array.isArray(arr)) {
-        todayArrivals = arr.filter((a: any) => a.status === 'Pending').length;
-        todayDepartures = arr.filter((a: any) => a.status === 'Due Out').length;
-      }
-    }
-  } catch (_) {}
-
-  return {
-    hotel: {
-      totalRooms,
-      occupancyRate,
-      occupiedRooms,
-      vacantRooms,
-      reservedRooms,
-      todayArrivals,
-      todayDepartures,
-      inHouseGuests,
-    },
-    housekeeping: {
-      dirtyRooms,
-      cleaningRooms,
-      readyRooms,
-      maintenanceRooms: maintenanceCount,
-      inspectionRooms,
-    },
-    restaurant: {
-      activeOrders,
-      activeKots,
-      preparingKots,
-      readyKots,
-      occupiedTables,
-      delayedKots,
-    },
-    financial: {
-      todayRevenue,
-      todayPayments,
-      outstanding,
-    },
-  };
+const emptyMetrics: LiveOperationalMetrics = {
+  hotel: { totalRooms: 0, occupancyRate: 0, occupiedRooms: 0, vacantRooms: 0, reservedRooms: 0, todayArrivals: 0, todayDepartures: 0, inHouseGuests: 0 },
+  housekeeping: { dirtyRooms: 0, cleaningRooms: 0, readyRooms: 0, maintenanceRooms: 0, inspectionRooms: 0 },
+  restaurant: { activeOrders: 0, activeKots: 0, preparingKots: 0, readyKots: 0, occupiedTables: 0, delayedKots: 0 },
+  financial: { todayRevenue: 0, todayPayments: 0, outstanding: 0 },
 };
 
 export default function Dashboard() {
-  const propertyId = 'default-property-id';
-  const apiBase = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
-  const { data, error, isLoading } = useSWR(
-    `${apiBase}/dashboard/metrics?propertyId=${propertyId}`,
-    fetcher,
-    { refreshInterval: 5000, revalidateOnFocus: true }
-  );
-
+  const apiBase = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001').replace(/\/$/, '');
+  const metricsKey = `${apiBase}/dashboard/metrics`;
+  const { data, error, isLoading } = useSWR(metricsKey, fetcher, { refreshInterval: 15000, revalidateOnFocus: true });
   const [socketConnected, setSocketConnected] = useState(false);
-  const [liveMetrics, setLiveMetrics] = useState<LiveOperationalMetrics>(fallbackData);
-  const [lastSyncTime, setLastSyncTime] = useState<string>('Live');
-
-  // Reactively calculate live operational data
-  useEffect(() => {
-    const handleLiveSync = () => {
-      setLiveMetrics(computeLiveOperationalState());
-      setLastSyncTime(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
-    };
-    handleLiveSync();
-
-    // Universal live listeners for all cross-module actions
-    window.addEventListener('hotel_rooms_changed', handleLiveSync);
-    window.addEventListener('billing_updated', handleLiveSync);
-    window.addEventListener('maintenance_updated', handleLiveSync);
-    window.addEventListener('kots_updated', handleLiveSync);
-    window.addEventListener('pos_updated', handleLiveSync);
-    window.addEventListener('storage', handleLiveSync);
-    window.addEventListener('focus', handleLiveSync);
-
-    return () => {
-      window.removeEventListener('hotel_rooms_changed', handleLiveSync);
-      window.removeEventListener('billing_updated', handleLiveSync);
-      window.removeEventListener('maintenance_updated', handleLiveSync);
-      window.removeEventListener('kots_updated', handleLiveSync);
-      window.removeEventListener('pos_updated', handleLiveSync);
-      window.removeEventListener('storage', handleLiveSync);
-      window.removeEventListener('focus', handleLiveSync);
-    };
-  }, []);
+  const [lastSyncTime, setLastSyncTime] = useState<string>('');
 
   useEffect(() => {
-    const socket = io(apiBase, { query: { propertyId }, reconnectionAttempts: 3, timeout: 2000 });
-    
+    const socket = io(apiBase, { reconnectionAttempts: 3, timeout: 5000, auth: { token: localStorage.getItem('access_token') } });
     socket.on('connect', () => setSocketConnected(true));
     socket.on('disconnect', () => setSocketConnected(false));
     socket.on('connect_error', () => setSocketConnected(false));
-    
-    socket.on('dashboard.updated', () => {
-      mutate(`${apiBase}/dashboard/metrics?propertyId=${propertyId}`);
-      setLiveMetrics(computeLiveOperationalState());
-    });
+    socket.on('dashboard.updated', () => { void mutate(metricsKey); setLastSyncTime(new Date().toLocaleTimeString()); });
+    return () => { socket.disconnect(); };
+  }, [apiBase, metricsKey]);
 
+  useEffect(() => {
+    const refresh = () => { void mutate(metricsKey); setLastSyncTime(new Date().toLocaleTimeString()); };
+    window.addEventListener('focus', refresh);
+    window.addEventListener('hotel_rooms_changed', refresh);
+    window.addEventListener('billing_updated', refresh);
+    window.addEventListener('maintenance_updated', refresh);
+    window.addEventListener('kots_updated', refresh);
+    window.addEventListener('pos_updated', refresh);
     return () => {
-      socket.disconnect();
+      window.removeEventListener('focus', refresh);
+      window.removeEventListener('hotel_rooms_changed', refresh);
+      window.removeEventListener('billing_updated', refresh);
+      window.removeEventListener('maintenance_updated', refresh);
+      window.removeEventListener('kots_updated', refresh);
+      window.removeEventListener('pos_updated', refresh);
     };
-  }, [propertyId, apiBase]);
+  }, [metricsKey]);
 
-  const displayData = (data && data.hotel) ? data : liveMetrics;
+  const displayData: LiveOperationalMetrics = data?.hotel ? data : emptyMetrics;
 
   const currentDateStr = new Date().toLocaleDateString('en-US', {
     weekday: 'long',
