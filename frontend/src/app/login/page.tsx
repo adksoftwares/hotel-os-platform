@@ -64,23 +64,23 @@ export default function Login() {
     } finally { setLoading(false); }
   };
 
-  return <main className="flex min-h-screen items-center justify-center bg-slate-100 p-4">
-    <div className="w-full max-w-md overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-xl">
-      <header className="border-b border-slate-800 bg-slate-900 p-7 text-center text-white">
-        <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-600"><Building2 className="h-6 w-6"/></div>
+  return <main className="flex min-h-screen items-center justify-center bg-[#f4f7f7] p-4">
+    <div className="w-full max-w-md overflow-hidden rounded-[28px] border border-[#e1eae8] bg-white shadow-[0_24px_70px_rgba(18,59,67,0.12)]">
+      <header className="border-b border-[#1b5960] bg-[#123b43] p-8 text-center text-white">
+        <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-[#1b7772]"><Building2 className="h-6 w-6"/></div>
         <h1 className="text-xl font-bold tracking-tight">ADK Hotel OS</h1>
-        <p className="mt-1 text-xs text-slate-400">Hospitality Enterprise Workstation</p>
+        <p className="mt-1 text-xs text-[#b8d0cd]">Premium Hospitality Management</p>
       </header>
       <form onSubmit={handleLogin} className="space-y-5 p-7">
         <div><h2 className="text-base font-bold text-slate-900">Secure workstation login</h2><p className="mt-1 text-xs text-slate-500">Use the account issued by your hotel administrator.</p></div>
         {error && <div role="alert" className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800"><AlertCircle className="mt-0.5 h-4 w-4 shrink-0"/><span>{error}</span></div>}
         <label className="block text-xs font-semibold text-slate-700">Username or email
-          <span className="mt-1 flex items-center gap-2 rounded-xl border border-slate-300 px-3 focus-within:ring-2 focus-within:ring-emerald-500"><User className="h-4 w-4 text-slate-400"/><input required autoComplete="username" value={identifier} onChange={e=>setIdentifier(e.target.value)} className="min-w-0 flex-1 py-3 text-sm outline-none" placeholder="Your username or email"/></span>
+          <span className="mt-1 flex items-center gap-2 rounded-xl border border-slate-300 px-3 focus-within:ring-2 focus-within:ring-[#78b5ad]"><User className="h-4 w-4 text-slate-400"/><input required autoComplete="username" value={identifier} onChange={e=>setIdentifier(e.target.value)} className="min-w-0 flex-1 py-3 text-sm outline-none" placeholder="Your username or email"/></span>
         </label>
         <label className="block text-xs font-semibold text-slate-700">Password
           <span className="mt-1 flex items-center gap-2 rounded-xl border border-slate-300 px-3 focus-within:ring-2 focus-within:ring-emerald-500"><Lock className="h-4 w-4 text-slate-400"/><input required autoComplete="current-password" type={showPassword?'text':'password'} value={password} onChange={e=>setPassword(e.target.value)} className="min-w-0 flex-1 py-3 text-sm outline-none" placeholder="Enter your password"/><button type="button" onClick={()=>setShowPassword(v=>!v)} aria-label={showPassword?'Hide password':'Show password'}>{showPassword?<EyeOff className="h-4 w-4"/>:<Eye className="h-4 w-4"/>}</button></span>
         </label>
-        <button disabled={loading} className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-700 px-4 py-3 text-sm font-bold text-white hover:bg-emerald-800 disabled:opacity-50">{loading?'Authenticating…':'Sign in'}<ArrowRight className="h-4 w-4"/></button>
+        <button disabled={loading} className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#174b54] px-4 py-3 text-sm font-bold text-white hover:bg-[#123b43] disabled:opacity-50">{loading?'Authenticating…':'Sign in'}<ArrowRight className="h-4 w-4"/></button>
         <p className="text-center text-[11px] text-slate-400">Authentication is verified by the hotel server. Offline or demo credentials are not accepted.</p>
       </form>
     </div>
