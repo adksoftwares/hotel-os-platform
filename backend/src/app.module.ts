@@ -6,6 +6,7 @@ import { PrismaModule } from './prisma/prisma.module.js';
 import { RoomsModule } from './rooms/rooms.module.js';
 import { HousekeepingModule } from './housekeeping/housekeeping.module.js';
 import { ReservationsModule } from './reservations/reservations.module.js';
+import { GuestsModule } from './guests/guests.module.js';
 import { StaysModule } from './stays/stays.module.js';
 import { PosModule } from './pos/pos.module.js';
 import { KitchenModule } from './kitchen/kitchen.module.js';
@@ -37,7 +38,7 @@ import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
     ConfigModule.forRoot({ isGlobal: true }), 
     ScheduleModule.forRoot(), 
     ThrottlerModule.forRoot([{ ttl: 60000, limit: 300 }]),
-    AiModule, AuthModule, PrismaModule, RoomsModule, HousekeepingModule, ReservationsModule, StaysModule, PosModule, KitchenModule, BillingModule, InventoryModule, SuperAdminModule, AnalyticsModule, RealtimeModule, DashboardModule, HealthModule, IntegrationsModule, FeedbackModule, CashierModule, SubscriptionModule, OrganizationsModule
+    AiModule, AuthModule, PrismaModule, RoomsModule, HousekeepingModule, ReservationsModule, GuestsModule, StaysModule, PosModule, KitchenModule, BillingModule, InventoryModule, SuperAdminModule, AnalyticsModule, RealtimeModule, DashboardModule, HealthModule, IntegrationsModule, FeedbackModule, CashierModule, SubscriptionModule, OrganizationsModule
   ],
   controllers: [AppController],
   providers: [
