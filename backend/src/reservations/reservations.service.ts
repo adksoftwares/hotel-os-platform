@@ -143,4 +143,115 @@ export class ReservationsService {
       isolationLevel: 'Serializable' // Prevents phantom reads (double booking concurrency)
     });
   }
+
+  async listReservations(propertyId: string, filters: { status?: string; from?: string; to?: string } = {}) {
+    const where: any = { propertyId };
+    if (filters.status && filters.status !== 'ALL') {
+      if (!['PENDING','CONFIRMED','CHECKED_IN','CHECKED_OUT','CANCELLED','NO_SHOW'].includes(filters.status)) {
+        throw new BadRequestException('Invalid reservation status filter');
+      }
+      where.status = filters.status;
+    }
+    if (filters.from || filters.to) {
+      const from = filters.from ? new Date(filters.from) : undefined;
+      const to = filters.to ? new Date(filters.to) : undefined;
+      if ((from && Number.isNaN(from.getTime())) || (to && Number.isNaN(to.getTime())) || (from && to && to <= from)) {
+        throw new BadRequestException('Reservation date filters are invalid');
+      }
+      where.expectedCheckIn = { ...(from ? { gte: from } : {}), ...(to ? { lt: to } : {}) };
+    }
+    return this.prisma.reservation.findMany({
+      where,
+      include: {
+        guest: { select: { id: true, firstName: true, lastName: true, email: true, phone: true } },
+        roomType: { select: { id: true, name: true, basePrice: true, capacity: true } },
+        room: { select: { id: true, roomNumber: true } },
+      },
+      orderBy: [{ expectedCheckIn: 'asc' }, { createdAt: 'desc' }],
+      take: 500,
+    });
+  }
+
+  async updateReservation(propertyId: string, reservationId: string, body: any, userId: string) {
+    return this.prisma.$transaction(async tx => {
+      const current = await tx.reservation.findFirst({ where: { id: reservationId, propertyId } });
+      if (!current) throw new NotFoundException('Reservation not found');
+      if (!['PENDING','CONFIRMED'].includes(current.status)) {
+        throw new ConflictException('Only pending or confirmed reservations can be amended');
+      }
+      const checkIn = body.expectedCheckIn !== undefined ? new Date(body.expectedCheckIn) : current.expectedCheckIn;
+      const checkOut = body.expectedCheckOut !== undefined ? new Date(body.expectedCheckOut) : current.expectedCheckOut;
+      if (Number.isNaN(checkIn.getTime()) || Number.isNaN(checkOut.getTime()) || checkOut <= checkIn) {
+        throw new BadRequestException('Check-out must be after a valid check-in date');
+      }
+      const roomTypeId = String(body.roomTypeId || current.roomTypeId);
+      const roomType = await tx.roomType.findFirst({ where: { id: roomTypeId, propertyId } });
+      if (!roomType) throw new NotFoundException('Room type not found for this property');
+      const adults = body.adults === undefined ? current.adults : Number(body.adults);
+      const children = body.children === undefined ? current.children : Number(body.children);
+      if (!Number.isInteger(adults) || adults < 1 || !Number.isInteger(children) || children < 0 || adults + children > roomType.capacity) {
+        throw new BadRequestException('Guest count exceeds the selected room type capacity');
+      }
+      const requestedRoomId = body.roomId === null || body.roomId === '' ? null : (body.roomId === undefined ? current.roomId : String(body.roomId));
+      const overlaps = async (roomId: string) => tx.reservation.findFirst({
+        where: {
+          propertyId, id: { not: current.id }, roomId,
+          status: { notIn: ['CANCELLED','NO_SHOW','CHECKED_OUT'] },
+          expectedCheckIn: { lt: checkOut }, expectedCheckOut: { gt: checkIn },
+        },
+        select: { id: true },
+      });
+      let assignedRoomId = requestedRoomId;
+      if (assignedRoomId) {
+        const room = await tx.room.findFirst({ where: { id: assignedRoomId, propertyId, roomTypeId, operationalStatus: 'AVAILABLE' } });
+        if (!room) throw new NotFoundException('Selected room is not available for this room type');
+        if (adults > room.capacityAdults || children > room.capacityChildren) throw new BadRequestException('Guest count exceeds the selected room capacity');
+        if (await overlaps(room.id)) throw new ConflictException(`Room ${room.roomNumber} is already booked for these dates`);
+      } else {
+        const rooms = await tx.room.findMany({ where: { propertyId, roomTypeId, operationalStatus: 'AVAILABLE' }, select: { id: true, capacityAdults: true, capacityChildren: true, roomNumber: true } });
+        const eligible = rooms.filter(room => adults <= room.capacityAdults && children <= room.capacityChildren);
+        const booked = await tx.reservation.findMany({
+          where: { propertyId, id: { not: current.id }, roomTypeId, status: { notIn: ['CANCELLED','NO_SHOW','CHECKED_OUT'] }, expectedCheckIn: { lt: checkOut }, expectedCheckOut: { gt: checkIn }, roomId: { not: null } },
+          select: { roomId: true },
+        });
+        const bookedIds = new Set(booked.map(row => row.roomId));
+        const free = eligible.find(room => !bookedIds.has(room.id));
+        if (!free) throw new ConflictException(`No available rooms of type ${roomType.name} for these dates`);
+        assignedRoomId = free.id;
+      }
+      const updated = await tx.reservation.update({
+        where: { id: current.id },
+        data: {
+          expectedCheckIn: checkIn, expectedCheckOut: checkOut, roomTypeId, roomId: assignedRoomId,
+          adults, children,
+          ...(body.notes !== undefined ? { notes: String(body.notes).slice(0,2000) } : {}),
+        },
+      });
+      await tx.auditLog.create({
+        data: { propertyId, userId, action: 'AMEND_RESERVATION', entity: 'Reservation', entityId: current.id,
+          before: { expectedCheckIn: current.expectedCheckIn.toISOString(), expectedCheckOut: current.expectedCheckOut.toISOString(), roomId: current.roomId, roomTypeId: current.roomTypeId },
+          after: { expectedCheckIn: updated.expectedCheckIn.toISOString(), expectedCheckOut: updated.expectedCheckOut.toISOString(), roomId: updated.roomId, roomTypeId: updated.roomTypeId },
+          reason: String(body.reason || 'Reservation amendment').slice(0,500) },
+      });
+      return updated;
+    }, { isolationLevel: 'Serializable' });
+  }
+
+  async cancelReservation(propertyId: string, reservationId: string, reason: string, userId: string) {
+    return this.prisma.$transaction(async tx => {
+      const current = await tx.reservation.findFirst({ where: { id: reservationId, propertyId } });
+      if (!current) throw new NotFoundException('Reservation not found');
+      if (current.status === 'CANCELLED') return current;
+      if (!['PENDING','CONFIRMED'].includes(current.status)) {
+        throw new ConflictException('Only pending or confirmed reservations can be cancelled before check-in');
+      }
+      const updated = await tx.reservation.update({ where: { id: current.id }, data: { status: ReservationStatus.CANCELLED, notes: [current.notes, reason?.trim() ? `Cancellation reason: ${reason.trim()}` : ''].filter(Boolean).join('\n').slice(0,2000) } });
+      await tx.auditLog.create({
+        data: { propertyId, userId, action: 'CANCEL_RESERVATION', entity: 'Reservation', entityId: current.id,
+          before: { status: current.status }, after: { status: updated.status }, reason: reason?.trim().slice(0,500) || 'Reservation cancelled' },
+      });
+      return updated;
+    }, { isolationLevel: 'Serializable' });
+  }
+
 }
