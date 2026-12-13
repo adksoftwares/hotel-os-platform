@@ -119,8 +119,8 @@ export function Header() {
     try {
       const token = localStorage.getItem('access_token');
       if (!token) return;
-      await fetch(`${API}/notifications/${id}/read`, { method: 'PATCH', headers: { Authorization: `Bearer ${token}` } });
-      setNotifications(previous => previous.map(item => item.id === id ? { ...item, read: true } : item));
+      const response = await fetch(`${API}/notifications/${id}/read`, { method: 'PATCH', headers: { Authorization: `Bearer ${token}` } });
+      if (response.ok) setNotifications(previous => previous.map(item => item.id === id ? { ...item, read: true } : item));
     } catch { /* The unread state remains until the server confirms on the next refresh. */ }
   };
 
@@ -290,7 +290,7 @@ export function Header() {
                       </span>
                     )}
                   </div>
-                  {unreadCount > 0 && (
+                  {unreadCount > 0 && currentUser.role !== 'GROUP_VIEWER' && (
                     <button
                       onClick={markAllRead}
                       className="text-xs text-slate-600 hover:text-slate-900 font-medium transition-colors"
@@ -311,7 +311,7 @@ export function Header() {
                         key={n.id}
                         onClick={() => {
                           setShowNotificationDropdown(false);
-                          if (!n.read) void markRead(n.id);
+                          if (!n.read && currentUser.role !== 'GROUP_VIEWER') void markRead(n.id);
                           if (n.link) router.push(n.link);
                         }}
                         className={`p-3.5 hover:bg-slate-50 cursor-pointer transition-colors flex gap-3 items-start ${
