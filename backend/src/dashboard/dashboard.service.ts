@@ -18,11 +18,37 @@ export class DashboardService {
     const maintenanceRooms = await this.prisma.room.count({ where: { propertyId, operationalStatus: { in: ['MAINTENANCE', 'OUT_OF_SERVICE'] } } });
     const inspectionRooms = await this.prisma.room.count({ where: { propertyId, housekeepingStatus: 'INSPECTED' } });
 
-    // Today Dates
-    const todayStart = new Date();
-    todayStart.setHours(0, 0, 0, 0);
-    const todayEnd = new Date();
-    todayEnd.setHours(23, 59, 59, 999);
+    // Business-day boundaries must follow the property's IANA timezone, not the server host timezone.
+    const property = await this.prisma.property.findUnique({
+      where: { id: propertyId },
+      select: { timezone: true },
+    });
+    const timezone = property?.timezone || 'UTC';
+    const localParts = (value: Date) => {
+      const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit',
+      }).formatToParts(value);
+      const get = (type: string) => Number(parts.find(part => part.type === type)?.value);
+      return { year: get('year'), month: get('month'), day: get('day') };
+    };
+    const zonedMidnight = (year: number, month: number, day: number) => {
+      const utcMidnight = Date.UTC(year, month - 1, day);
+      let instant = utcMidnight;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const parts = new Intl.DateTimeFormat('en-GB', {
+          timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit',
+          hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+        }).formatToParts(new Date(instant));
+        const get = (type: string) => Number(parts.find(part => part.type === type)?.value);
+        const representedAsUtc = Date.UTC(get('year'), get('month') - 1, get('day'), get('hour'), get('minute'), get('second'));
+        instant = utcMidnight - (representedAsUtc - instant);
+      }
+      return new Date(instant);
+    };
+    const today = localParts(new Date());
+    const todayStart = zonedMidnight(today.year, today.month, today.day);
+    const tomorrow = new Date(Date.UTC(today.year, today.month - 1, today.day + 1));
+    const todayEnd = new Date(zonedMidnight(tomorrow.getUTCFullYear(), tomorrow.getUTCMonth() + 1, tomorrow.getUTCDate()).getTime() - 1);
 
     // Reservations (Arrivals / Departures)
     const todayArrivals = await this.prisma.reservation.count({
