@@ -21,7 +21,11 @@ Preserve existing ADK Hotel OS workflows and evolve the repository into a multi-
 6. Platform operations: structured logs, trace IDs, readiness, queue monitoring, secret management, restrictive CORS, rate limits, backups and safe offline reconciliation.
 
 ## Current implementation
-- Tenant-scoped operations analytics and live domain report pages, with report-specific role access.
+- Tenant-scoped operations analytics and live domain report pages, with report-specific role access and property-timezone business-day boundaries.
+- Property-scoped guest profile lookup/create, reservation worklists, date/room amendments, cancellation with audit history, and date-aware room availability.
+- Check-in posts room-night charges to a guest folio; stay extensions validate room inventory conflicts and post additional charges; checkout requires the folio to be settled.
+- Server-backed property notifications with recipient/broadcast scoping and read-state APIs.
+- Modern premium hospitality SaaS presentation layer with responsive navigation, role-aware module visibility, group-aware property switching, shared page headers/panels, and consistent forms/tables.
 - Guest feedback records, rating/category capture, management responses and moderation, stored per property.
 - Cashier shifts with opening float, cash/card/bank movements, captured-payment posting, duplicate-payment protection, closing count and recorded variance. A partial unique database index prevents two open drawers for one cashier/property.
 - SaaS plan catalogue, monthly/annual price and quota metadata, property subscription assignment, platform invoices, usage metering records, scheduled renewal invoice generation with past-due status, and signed provider webhook activation.
@@ -33,7 +37,7 @@ Preserve existing ADK Hotel OS workflows and evolve the repository into a multi-
 - Provider integrations implement a generic adapter contract, not vendor-certified PayHere/Stripe/Booking.com/Expedia/WhatsApp/door-lock connectors. Each vendor needs its real endpoint contract, account approval, credentials, webhook registration/signature compatibility and sandbox certification. OTA events are recorded for reconciliation; automatic reservation import/rate/inventory sync remains vendor-specific.
 - The deployment configuration is committed, but no cloud account, DNS, TLS certificate, hosting environment, production database, secret manager or alert destination was supplied. Production infrastructure has not been provisioned from this repository.
 - Backup automation runs in the production Compose stack when deployed. Off-host replication, managed PostgreSQL PITR/WAL retention and restore drills must be configured with the hosting provider.
-- Remaining product work includes reservation amendments/cancellations/deposits/waitlists/group bookings, supplier approval/payment terms, full immutable accounting ledger and advanced tax posting. Feedback and cashier shift reports now have database-backed operational data, but no NPS survey campaign automation is included.
+- Remaining product work includes reservation deposits, waitlists and group bookings; supplier approval/payment terms; a full immutable double-entry accounting ledger and advanced country-specific tax posting; group-level consolidated subscriptions/invoices and pooled entitlements; and NPS/guest-survey campaign automation. Existing property subscriptions remain property-level.
 
 ## Verification
 Per request, this implementation pass does not run tests or builds. Do not describe this branch as tested, build-verified or production-certified until checks are explicitly authorized and completed.
