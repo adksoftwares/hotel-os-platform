@@ -128,9 +128,8 @@ export default function Dashboard() {
             </span>
             <button
               onClick={() => {
-                setLiveMetrics(computeLiveOperationalState());
+                void mutate(metricsKey);
                 setLastSyncTime(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
-                mutate(`http://localhost:3001/dashboard/metrics?propertyId=${propertyId}`);
               }}
               className="hotel-button hotel-button-secondary text-xs"
               title="Refresh metrics"

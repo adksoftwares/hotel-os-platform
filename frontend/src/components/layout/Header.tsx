@@ -1,3 +1,4 @@
+"use client";
 import React, { useState, useEffect } from 'react';
 import {
   LogOut, Bell, Search, Check, AlertTriangle,
@@ -175,26 +176,6 @@ export function Header() {
     } finally {
       setSwitchingProperty(false);
     }
-  };
-
-  const unreadCount = notifications.filter((n) => !n.read).length;
-
-  const handleLogout = () => {
-    localStorage.removeItem('access_token');
-    localStorage.removeItem('user');
-    router.push('/login');
-  };
-
-  const markAllRead = () => {
-    setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
-  };
-
-  const handleSelectProperty = (prop: typeof DEFAULT_PROPERTY) => {
-    setSelectedProperty(prop);
-    setShowPropertyDropdown(false);
-    localStorage.setItem('active_property_id', prop.id);
-    localStorage.setItem('active_property_name', prop.name);
-    window.dispatchEvent(new CustomEvent('property_changed', { detail: prop }));
   };
 
   return (
