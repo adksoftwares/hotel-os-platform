@@ -13,7 +13,7 @@ function assertPropertyAccess(req: any, propertyId: string) {
 export class RoomsController {
   constructor(private readonly roomsService: RoomsService) {}
 
-  @Roles('SUPER_ADMIN', 'ADMIN', 'FRONT_OFFICE', 'RECEPTIONIST', 'RESERVATIONS', 'HOUSEKEEPING', 'MAID', 'MAINTENANCE')
+  @Roles('SUPER_ADMIN', 'ADMIN', 'MANAGER', 'GROUP_VIEWER', 'AUDITOR', 'FRONT_OFFICE', 'RECEPTIONIST', 'RESERVATIONS', 'HOUSEKEEPING', 'MAID', 'MAINTENANCE')
   @Get()
   getRooms(@Req() req: any, @Param('propertyId') propertyId: string) {
     assertPropertyAccess(req, propertyId);
