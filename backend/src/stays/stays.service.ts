@@ -74,7 +74,6 @@ export class StaysService {
         }
       });
 
-      const actualCheckInAt = stay.actualCheckInAt;
       const nights = Math.max(1, Math.ceil((reservation.expectedCheckOut.getTime() - reservation.expectedCheckIn.getTime()) / 86400000));
       const nightlyRate = new Prisma.Decimal(reservation.roomType.basePrice);
       const roomSubtotal = nightlyRate.mul(nights);
