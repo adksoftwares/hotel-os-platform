@@ -79,4 +79,12 @@ export class RoomsController {
     assertPropertyAccess(req, propertyId);
     return this.roomsService.updateMaintenanceStatus(propertyId, roomId, issueId, status, req.user.id);
   }
+
+  @Roles('SUPER_ADMIN','ADMIN','MANAGER','GROUP_VIEWER','AUDITOR','FRONT_OFFICE','RECEPTIONIST','RESERVATIONS','CASHIER','WAITER','MAID','HOUSEKEEPING','KITCHEN','CHEF','INVENTORY','MAINTENANCE')
+  @Get('context')
+  getPropertyContext(@Req() req: any, @Param('propertyId') propertyId: string) {
+    assertPropertyAccess(req, propertyId);
+    return this.roomsService.getPropertyContext(propertyId);
+  }
+
 }
