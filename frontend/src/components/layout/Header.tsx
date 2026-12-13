@@ -1,13 +1,10 @@
-"use client";
 import React, { useState, useEffect } from 'react';
-import { 
-  LogOut, Bell, Search, Check, AlertTriangle, 
+import {
+  LogOut, Bell, Search, Check, AlertTriangle,
   Sparkles, Building2, ChevronDown, CheckCircle2
 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { CommandPalette } from '@/components/ui/CommandPalette';
-
-import { loadHotelRoomsFleet } from '@/lib/hotelRoomsFleet';
 
 interface NotificationItem {
   id: string;
@@ -19,65 +16,121 @@ interface NotificationItem {
   link?: string;
 }
 
-const initialNotifications: NotificationItem[] = [];
-
-const DEFAULT_PROPERTY = {
-  id: 'prop-adk-main',
-  name: 'Grand ADK Hotel',
-  type: 'Primary Property',
+type PropertyOption = {
+  id: string;
+  name: string;
+  organizationId: string;
+  organizationName: string;
 };
+
+const API = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001').replace(/\/$/, '');
 
 export function Header() {
   const router = useRouter();
-  const [notifications, setNotifications] = useState<NotificationItem[]>(initialNotifications);
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [showNotificationDropdown, setShowNotificationDropdown] = useState(false);
-  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
-
-  // Multi-Property State
-  const [selectedProperty, setSelectedProperty] = useState(DEFAULT_PROPERTY);
   const [showPropertyDropdown, setShowPropertyDropdown] = useState(false);
-  const [totalRoomsCount, setTotalRoomsCount] = useState(0);
+  const [availableProperties, setAvailableProperties] = useState<PropertyOption[]>([]);
+  const [switchingProperty, setSwitchingProperty] = useState(false);
+  const [selectedProperty, setSelectedProperty] = useState({ id: '', name: 'Hotel workspace', type: 'Current property' });
+  const [currentUser, setCurrentUser] = useState({ name: 'Hotel team member', email: '', role: 'STAFF' });
 
   useEffect(() => {
-    const updateCount = () => {
-      const fleet = loadHotelRoomsFleet();
-      setTotalRoomsCount(fleet.length);
-    };
-    updateCount();
-    window.addEventListener('hotel_rooms_changed', updateCount);
-    window.addEventListener('storage', updateCount);
-    return () => {
-      window.removeEventListener('hotel_rooms_changed', updateCount);
-      window.removeEventListener('storage', updateCount);
-    };
-  }, []);
-
-  // Authenticated User State
-  const [currentUser, setCurrentUser] = useState<{
-    name: string;
-    email: string;
-    role: string;
-  }>({
-    name: 'Hotel Administrator',
-    email: 'admin@hotel.com',
-    role: 'ADMIN',
-  });
-
-  React.useEffect(() => {
-    try {
-      const stored = localStorage.getItem('user');
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        if (parsed.name && parsed.email) {
-          setCurrentUser({
-            name: parsed.name,
-            email: parsed.email,
-            role: parsed.role || 'ADMIN',
+    let cancelled = false;
+    const loadWorkspace = async () => {
+      try {
+        const stored = JSON.parse(localStorage.getItem('user') || '{}');
+        const name = [stored.firstName, stored.lastName].filter(Boolean).join(' ') || stored.name || 'Hotel team member';
+        if (!cancelled) {
+          setCurrentUser({ name, email: stored.email || '', role: stored.role || 'STAFF' });
+          setSelectedProperty({
+            id: stored.propertyId || '',
+            name: stored.activePropertyName || localStorage.getItem('active_property_name') || 'Hotel workspace',
+            type: stored.organizationRole ? stored.organizationRole.replaceAll('_', ' ') : 'Current property',
           });
         }
-      }
-    } catch (_) {}
+        const token = localStorage.getItem('access_token');
+        if (!token) return;
+        const response = await fetch(API + '/organizations/available', {
+          headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+          cache: 'no-store',
+        });
+        if (!response.ok) return;
+        const groups = await response.json();
+        const options: PropertyOption[] = Array.isArray(groups)
+          ? groups.flatMap((group: any) => (group.properties || []).map((property: any) => ({
+              id: property.id,
+              name: property.name,
+              organizationId: group.organizationId,
+              organizationName: group.organizationName,
+            })))
+          : [];
+        if (!cancelled) {
+          setAvailableProperties(options);
+          const active = options.find(property => property.id === stored.propertyId);
+          if (active) setSelectedProperty({ id: active.id, name: active.name, type: active.organizationName });
+        }
+      } catch { /* Keep the signed-in workspace label when group switching is unavailable. */ }
+    };
+    void loadWorkspace();
+    return () => { cancelled = true; };
   }, []);
+
+  const unreadCount = notifications.filter((n) => !n.read).length;
+
+  const handleLogout = () => {
+    localStorage.removeItem('access_token');
+    localStorage.removeItem('user');
+    localStorage.removeItem('active_property_id');
+    localStorage.removeItem('active_property_name');
+    router.push('/login');
+  };
+
+  const markAllRead = () => setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+
+  const handleSelectProperty = async (prop: PropertyOption) => {
+    if (switchingProperty || prop.id === selectedProperty.id) {
+      setShowPropertyDropdown(false);
+      return;
+    }
+    setSwitchingProperty(true);
+    try {
+      const token = localStorage.getItem('access_token');
+      if (!token) throw new Error('Please sign in again.');
+      const stored = JSON.parse(localStorage.getItem('user') || '{}');
+      const isSameGroup = stored.organizationId === prop.organizationId;
+      const response = await fetch(API + (isSameGroup ? '/organizations/switch-property' : '/organizations/select'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify(isSameGroup
+          ? { propertyId: prop.id }
+          : { organizationId: prop.organizationId, propertyId: prop.id }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.access_token) throw new Error(data.message || 'Unable to switch hotel property.');
+      const organizationRole = data.organizationRole || stored.organizationRole;
+      const role = organizationRole === 'GROUP_OWNER' || organizationRole === 'GROUP_ADMIN'
+        ? 'ADMIN' : organizationRole === 'GROUP_MANAGER' ? 'MANAGER' : organizationRole === 'GROUP_VIEWER' ? 'GROUP_VIEWER' : stored.role;
+      const nextUser = {
+        ...stored, propertyId: prop.id, organizationId: prop.organizationId,
+        organizationRole, role, activePropertyName: prop.name,
+      };
+      localStorage.setItem('access_token', data.access_token);
+      localStorage.setItem('user', JSON.stringify(nextUser));
+      localStorage.setItem('active_property_id', prop.id);
+      localStorage.setItem('active_property_name', prop.name);
+      setSelectedProperty({ id: prop.id, name: prop.name, type: prop.organizationName });
+      setCurrentUser({ name: [nextUser.firstName, nextUser.lastName].filter(Boolean).join(' ') || nextUser.name || 'Hotel team member', email: nextUser.email || '', role });
+      setShowPropertyDropdown(false);
+      window.dispatchEvent(new CustomEvent('property_changed', { detail: prop }));
+      router.refresh();
+      window.location.reload();
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : 'Unable to switch hotel property.');
+    } finally {
+      setSwitchingProperty(false);
+    }
+  };
 
   const unreadCount = notifications.filter((n) => !n.read).length;
 
@@ -105,48 +158,42 @@ export function Header() {
         {/* Left: Multi-Property Selector & Spotlight Search */}
         <div className="flex items-center gap-4 sm:gap-6">
           
-          {/* Multi-Property Switcher Dropdown */}
+          {/* Verified hotel group property switcher */}
           <div className="relative">
             <button
-              onClick={() => setShowPropertyDropdown(prev => !prev)}
-              className="flex items-center gap-2.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-800 transition-colors text-left"
+              onClick={() => setShowPropertyDropdown(previous => !previous)}
+              disabled={switchingProperty}
+              aria-expanded={showPropertyDropdown}
+              className="flex items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-left shadow-sm transition hover:border-slate-300 hover:bg-slate-50 disabled:opacity-60"
             >
-              <div className="p-1 rounded-md bg-slate-200 text-slate-700">
-                <Building2 className="w-4 h-4" />
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#eaf3f2] text-[#1b7772]">
+                <Building2 className="h-4 w-4" />
               </div>
               <div className="hidden sm:block">
                 <div className="flex items-center gap-1.5">
-                  <span className="text-xs font-semibold text-slate-900 leading-tight">
-                    {selectedProperty.name}
-                  </span>
-                  <ChevronDown className="w-3 h-3 text-slate-400" />
+                  <span className="max-w-48 truncate text-xs font-semibold text-slate-900">{selectedProperty.name}</span>
+                  {availableProperties.length > 1 && <ChevronDown className="h-3 w-3 text-slate-400" />}
                 </div>
-                <div className="flex items-center gap-1.5">
-                  <span className="text-[10px] text-slate-500 font-medium">
-                    {selectedProperty.type}
-                  </span>
-                  <span className="text-[10px] text-slate-400">• {totalRoomsCount} Rooms</span>
-                </div>
+                <span className="block text-[10px] font-medium text-slate-500">{switchingProperty ? 'Switching workspace…' : selectedProperty.type}</span>
               </div>
             </button>
-
-            {/* Property Dropdown Menu */}
             {showPropertyDropdown && (
-              <div className="absolute left-0 mt-2 w-72 rounded-xl shadow-lg border border-slate-200 bg-white p-2 z-50 animate-in fade-in zoom-in-95 duration-150">
-                <div className="px-3 py-1.5 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                  Active Property
-                </div>
-                <div className="space-y-1">
-                  <div
-                    className="w-full text-left p-2.5 rounded-lg text-xs transition flex items-center justify-between bg-slate-100 text-slate-900 font-semibold border border-slate-200"
+              <div className="absolute left-0 z-50 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-2xl border border-slate-200 bg-white p-2 shadow-xl">
+                <p className="px-3 py-2 text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">Your hotel workspaces</p>
+                {availableProperties.length > 0 ? availableProperties.map(property => (
+                  <button
+                    key={property.id}
+                    onClick={() => void handleSelectProperty(property)}
+                    disabled={switchingProperty}
+                    className={`flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left transition hover:bg-slate-50 ${selectedProperty.id === property.id ? 'bg-[#edf5f3]' : ''}`}
                   >
-                    <div>
-                      <p className="leading-snug">{DEFAULT_PROPERTY.name}</p>
-                      <p className="text-[10px] text-slate-500 font-normal">{DEFAULT_PROPERTY.type} ({totalRoomsCount} Rooms)</p>
-                    </div>
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                  </div>
-                </div>
+                    <span className="min-w-0">
+                      <span className="block truncate text-xs font-semibold text-slate-800">{property.name}</span>
+                      <span className="mt-0.5 block truncate text-[10px] text-slate-400">{property.organizationName}</span>
+                    </span>
+                    {selectedProperty.id === property.id && <CheckCircle2 className="h-4 w-4 shrink-0 text-[#1b7772]" />}
+                  </button>
+                )) : <p className="px-3 py-4 text-xs leading-relaxed text-slate-500">This account has no multi-property group workspaces. Your current hotel access remains active.</p>}
               </div>
             )}
           </div>
