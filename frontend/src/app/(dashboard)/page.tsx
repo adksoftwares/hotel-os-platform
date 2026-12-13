@@ -19,15 +19,10 @@ const fetcher = async (url: string) => {
   if (token) {
     headers['Authorization'] = `Bearer ${token}`;
   }
-  try {
-    const res = await fetch(url, { headers });
-    if (!res.ok) {
-      return null;
-    }
-    return res.json();
-  } catch (_) {
-    return null;
-  }
+  const res = await fetch(url, { headers, cache: 'no-store' });
+  const payload = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(payload.message || 'Unable to load live hotel metrics');
+  return payload;
 };
 
 interface LiveOperationalMetrics {
@@ -122,7 +117,7 @@ export default function Dashboard() {
         badge={
           <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
             <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-            {socketConnected ? 'Live Real-Time Cloud Sync' : 'Live Real-Time Active'}
+            {error ? 'Live data unavailable' : isLoading ? 'Loading live metrics' : socketConnected ? 'Live Cloud Sync' : 'Live metrics connected'}
           </span>
         }
         action={
