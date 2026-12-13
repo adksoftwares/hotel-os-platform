@@ -9,8 +9,8 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: 'ADK Hotel OS — Enterprise Workstation',
-  description: 'Enterprise Hospitality Management System for Front Desk, POS, KDS, Housekeeping, and Cashier Operations',
+  title: 'ADK Hotel OS | Premium Hospitality Management Platform',
+  description: 'Modern multi-property hotel management platform for reservations, front desk, rooms, restaurant, finance and hotel group operations.',
   manifest: '/manifest.json',
 };
 
