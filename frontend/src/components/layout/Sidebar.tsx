@@ -42,7 +42,7 @@ const navGroups: NavGroup[] = [
   ]},
   { label: 'BUSINESS MANAGEMENT', items: [
     { name: 'Staff Accounts', path: '/settings/staff', icon: Users, roles: ['SUPER_ADMIN','ADMIN'] },
-    { name: 'Reports & Analytics', path: '/reports', icon: BarChart3, roles: [...ADMIN,'AUDITOR','GROUP_VIEWER'] },
+    { name: 'Reports & Analytics', path: '/reports', icon: BarChart3, roles: ['SUPER_ADMIN','ADMIN','AUDITOR'] },
     { name: 'Hotel Settings', path: '/settings', icon: Settings, roles: ['SUPER_ADMIN','ADMIN'] },
     { name: 'Subscriptions', path: '/subscriptions', icon: CreditCard, roles: [...ADMIN] },
     { name: 'Integrations', path: '/integrations', icon: Plug, roles: [...ADMIN] },
