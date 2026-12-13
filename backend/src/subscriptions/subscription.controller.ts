@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Post } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post } from '@nestjs/common';
 import { AuthUser } from '../auth/decorators/auth-user.decorator.js';
 import { Roles } from '../auth/decorators/roles.decorator.js';
 import { SubscriptionService } from './subscription.service.js';
@@ -17,4 +17,11 @@ export class SubscriptionController {
   @Post('usage') usage(@Body() body: any) { return this.service.recordUsage(body); }
   @Roles('SUPER_ADMIN','ADMIN','MANAGER')
   @Get('mine') mine(@AuthUser() user: any) { return this.service.propertySubscription(user.propertyId); }
+
+  @Roles('SUPER_ADMIN')
+  @Post('invoices/:invoiceId/confirm-manual-payment')
+  confirmManualPayment(@AuthUser() user: any, @Param('invoiceId') invoiceId: string, @Body() body: { providerRef: string }) {
+    return this.service.markInvoicePaid(invoiceId, body.providerRef, user.id);
+  }
+
 }
